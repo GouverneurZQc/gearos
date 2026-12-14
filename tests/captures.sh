@@ -58,7 +58,7 @@ touche shift; sleep 3; snap "05-ecran-connexion"
 ecrire "gearos"; touche ret
 # Ouverture de la session et installation des applis en arrière-plan : une capture aux 20 s
 t=0
-while (( t < 420 )); do snap "$(printf 'session-%03ds' "$t")"; sleep 19; t=$((t + 20)); done
+while (( t < 140 )); do snap "$(printf 'session-%03ds' "$t")"; sleep 19; t=$((t + 20)); done
 
 # Bureau
 snap "10-bureau"
@@ -77,6 +77,9 @@ touche ctrl-q; sleep 3
 touche alt-spc; sleep 3; ecrire "assistants"; sleep 4; snap "16-recherche-assistants-ia"
 touche ret; sleep 30; snap "17-assistants-ia"
 sleep 30; snap "18-assistants-ia-plus-tard"
+touche ctrl-w; sleep 2; touche ctrl-w; sleep 2; touche ctrl-w; sleep 3
+# Le bureau un peu plus tard (applis installées en arrière-plan)
+for n in 1 2 3; do sleep 40; snap "19-bureau-plus-tard-${n}"; done
 
 hmp "quit"
 wait "$QEMU_PID" || true

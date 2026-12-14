@@ -158,7 +158,33 @@ rm -f "${WP_DIR}"/bazzite-blue.png "${WP_DIR}"/bazzite-glass.png "${WP_DIR}"/ubl
 # ... et ceux de Fedora (F45, Fedora, fonds GNOME)
 rm -rf "${WP_DIR}"/F[0-9][0-9] "${WP_DIR}"/Fedora \
        /usr/share/backgrounds/f[0-9][0-9] /usr/share/backgrounds/fedora-workstation
-# « Default » de Fedora est un lien vers son fond : on le retire, KDE retombe sur le sien
-if [[ -L "${WP_DIR}/Default" ]]; then rm -f "${WP_DIR}/Default"; fi
+# Ton fond d'écran en paquet KDE (il apparaît sous ton nom dans le choix des fonds d'écran)
+PKG="${WP_DIR}/${OS_ID}-fond"
+install -d "${PKG}/contents/images" "${PKG}/contents/images_dark"
+ln -sf "${WP}" "${PKG}/contents/images/3840x2160.${WP##*.}"
+ln -sf "${WP}" "${PKG}/contents/images_dark/3840x2160.${WP##*.}"
+NOM_JSON=$(printf '%s' "${OS_NAME}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+printf '{"KPlugin":{"Id":"%s-fond","Name":"%s","Authors":[{"Name":"%s"}],"License":"CC-BY-SA-4.0"}}\n' \
+    "${OS_ID}" "${NOM_JSON}" "${NOM_JSON}" > "${PKG}/metadata.json"
+# KDE prend son fond par défaut dans « Default », dans « Next » ou dans le thème global : tout pointe sur le tien
+rm -rf "${WP_DIR}/Default"
+ln -s "${OS_ID}-fond" "${WP_DIR}/Default"
+for img in "${WP_DIR}"/Next/contents/images*/*; do
+    if [[ -e "$img" || -L "$img" ]]; then ln -sf "${WP}" "$img"; fi
+done
+for lnf in /usr/share/plasma/look-and-feel/*/contents/defaults; do
+    if [[ ! -f "$lnf" ]]; then continue; fi
+    if grep -q '^\[Wallpaper\]' "$lnf"; then
+        awk -v img="${OS_ID}-fond" '
+            /^\[/ { dans = ($0 == "[Wallpaper]") }
+            dans && /^Image=/ { next }
+            { print }
+            /^\[Wallpaper\]$/ { print "Image=" img }
+        ' "$lnf" > "${lnf}.tmp" && cat "${lnf}.tmp" > "$lnf" && rm -f "${lnf}.tmp"
+    else
+        printf '\n[Wallpaper]\nImage=%s\n' "${OS_ID}-fond" >> "$lnf"
+    fi
+    grep -A2 '^\[Wallpaper\]' "$lnf"
+done
 
 rm -rf "${TMPL}"
