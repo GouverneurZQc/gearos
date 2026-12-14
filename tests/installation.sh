@@ -1,0 +1,221 @@
+#!/usr/bin/bash
+# Teste l'installateur GearOS dans une machine virtuelle, comme sur un portable avec Windows.
+# Usage : tests/installation.sh <iso> <cote|remplacer|apercu> <dossier-résultats>
+#  1. Disque de 128 Go avec un faux Windows (partition EFI de Windows, partition NTFS avec des fichiers)
+#     et de l'espace libre, comme après « Réduire le volume » dans Windows.
+#  2. Démarre la clé USB, répond à l'écran GearOS (1 = à côté, 2 = remplacer), installe.
+#  3. Passe l'écran bleu de la clé Secure Boot, démarre GearOS, redémarre pour voir le menu (Windows).
+#  4. Vérifie le disque : Windows et ses fichiers intacts (à côté) ou effacés (remplacer).
+set -uo pipefail
+ISO="$1"; MODE="$2"; OUT="$3"
+mkdir -p "$OUT"
+DISQUE="/tmp/disque-${MODE}.raw"
+MON="/tmp/qemu-${MODE}.sock"
+RES="${OUT}/resultats.txt"
+: > "$RES"
+note() { echo "$*" | tee -a "$RES"; }
+
+# ---------- 1. Faux portable avec Windows ----------
+rm -f "$DISQUE"; truncate -s 128G "$DISQUE"
+sfdisk "$DISQUE" <<'P'
+label: gpt
+size=260MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI system partition"
+size=16MiB, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, name="Microsoft reserved partition"
+size=50GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+size=700MiB, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, name="Recovery"
+P
+LOOP=$(sudo losetup -fP --show "$DISQUE")
+sudo mkfs.vfat -F32 -n SYSTEM "${LOOP}p1" >/dev/null
+sudo mkfs.ntfs -f -L Windows "${LOOP}p3" >/dev/null
+sudo mkfs.ntfs -f -L Recovery "${LOOP}p4" >/dev/null
+M=$(mktemp -d)
+sudo mount "${LOOP}p1" "$M"
+sudo mkdir -p "$M/EFI/Microsoft/Boot"; echo "faux bootmgfw" | sudo tee "$M/EFI/Microsoft/Boot/bootmgfw.efi" >/dev/null
+sudo umount "$M"
+sudo mount -t ntfs-3g "${LOOP}p3" "$M"
+sudo mkdir -p "$M/Windows/System32" "$M/Users/David/Pictures"
+echo "faux Windows" | sudo tee "$M/Windows/System32/ntoskrnl.exe" >/dev/null
+head -c 5000000 /dev/urandom | sudo tee "$M/Users/David/Pictures/photo-vacances.jpg" >/dev/null
+SOMME_AVANT=$(sudo sha256sum "$M/Users/David/Pictures/photo-vacances.jpg" | cut -d' ' -f1)
+sudo umount "$M"
+note "Disque avant : $(sudo sfdisk -l "$LOOP" | grep -E '^/dev' | wc -l) partitions (EFI, réservée, Windows NTFS 50 Go, récupération), espace libre ~77 Go"
+sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
+sudo losetup -d "$LOOP"
+
+# ---------- Outils machine virtuelle ----------
+# Secure Boot ACTIVÉ avec les clés Microsoft, comme sur un vrai portable vendu avec Windows
+CODE=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd; VARS=/usr/share/OVMF/OVMF_VARS_4M.ms.fd; SB=1
+if [[ ! -f "$CODE" || ! -f "$VARS" ]]; then
+    CODE=/usr/share/OVMF/OVMF_CODE_4M.fd; VARS=/usr/share/OVMF/OVMF_VARS_4M.fd; SB=0
+fi
+cp "$VARS" "/tmp/vars-${MODE}.fd"
+(( SB )) && note "Secure Boot : ACTIVÉ (clés Microsoft, comme un PC vendu avec Windows)" || note "Secure Boot : désactivé (micrologiciel sécurisé introuvable)"
+demarrer() { # [avec-iso]
+    local cd=() sec=()
+    [[ "${1:-}" == "avec-iso" ]] && cd=(-drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd0" -device "ide-cd,drive=cd0,bootindex=1")
+    (( SB )) && sec=(-global driver=cfi.pflash01,property=secure,value=on)
+    qemu-system-x86_64 -enable-kvm -cpu host -machine "q35,smm=$( ((SB)) && echo on || echo off)" "${sec[@]}" -smp 4 -m 8G \
+        -drive "if=pflash,format=raw,unit=0,readonly=on,file=${CODE}" -drive "if=pflash,format=raw,unit=1,file=/tmp/vars-${MODE}.fd" \
+        -drive "file=${DISQUE},format=raw,if=none,id=hd0" -device "virtio-blk-pci,drive=hd0,bootindex=2" \
+        "${cd[@]}" \
+        -device virtio-vga,xres=1920,yres=1080 -device qemu-xhci -device usb-tablet \
+        -nic user,model=virtio-net-pci -display none \
+        -monitor "unix:${MON},server,nowait" -serial "file:${OUT}/console-$(date +%s).log" &
+    QEMU_PID=$!
+    sleep 3
+}
+hmp() { echo "$1" | socat - "UNIX-CONNECT:${MON}" >/dev/null 2>&1; }
+snap() { hmp "screendump ${OUT}/$1.png -f png"; sleep 1; echo "capture: $1"; }
+touche() { hmp "sendkey $1"; sleep 0.3; }
+ecrire() { local t="$1" i c; for ((i = 0; i < ${#t}; i++)); do c="${t:i:1}"
+    case "$c" in " ") touche spc ;; "-") touche minus ;; [A-Z]) touche "shift-${c,,}" ;; *) touche "$c" ;; esac; done; }
+# Reconnaît l'écran affiché. Écrit le nom du premier type qui correspond.
+ecran() { # <fichier> <type>...
+    python3 -I -W ignore - "$@" <<'PY2'
+import sys
+from PIL import Image
+f, types = sys.argv[1], sys.argv[2:]
+try:
+    grand = Image.open(f).convert("RGB")
+    im = grand.resize((320, 180))
+except Exception:
+    sys.exit(1)
+def violet_plein():  # pixels violets à pleine résolution (le texte est petit)
+    m = Image.eval(grand.getchannel("R"), lambda v: 255 if v > 140 else 0)
+    m2 = Image.eval(grand.getchannel("B"), lambda v: 255 if v > 200 else 0)
+    m3 = Image.eval(grand.getchannel("G"), lambda v: 255 if v < 140 else 0)
+    from PIL import ImageChops
+    tout = ImageChops.multiply(ImageChops.multiply(m, m2), m3)
+    return tout.histogram()[255]
+px = [im.getpixel((x, y)) for y in range(180) for x in range(320)]; n = len(px)
+def part(c): return sum(1 for p in px if c(p)) / n
+tests = {
+    # écran texte GearOS : fond noir, titre violet
+    "choix": lambda: part(lambda p: sum(p) < 60) > 0.85 and violet_plein() >= 40,
+    # écran bleu de gestion des clés Secure Boot (MokManager)
+    "bleu": lambda: part(lambda p: p[2] > 120 and p[0] < 70 and p[1] < 70) > 0.5,
+    # fond GearOS bleu nuit (écran de connexion ou bureau)
+    "connexion": lambda: part(lambda p: 25 <= p[2] < 110 and p[2] > p[0] + 10 and p[2] > p[1] + 10) > 0.5,
+}
+for t in types:
+    if t in tests and tests[t]():
+        print(t); sys.exit(0)
+sys.exit(1)
+PY2
+}
+attendre() { # <max secondes> <nom capture> <type>... -> écrit « type secondes »
+    local max="$1" nom="$2" t=0 r; shift 2
+    while (( t < max )); do
+        hmp "screendump /tmp/ecran-${MODE}.png -f png"; sleep 1
+        if r=$(ecran "/tmp/ecran-${MODE}.png" "$@"); then cp "/tmp/ecran-${MODE}.png" "${OUT}/${nom}.png"; echo "$r $t"; return 0; fi
+        sleep 4; t=$((t + 5))
+        (( t % 60 == 0 )) && cp "/tmp/ecran-${MODE}.png" "${OUT}/${nom}-attente-$(printf %04d $t)s.png"
+    done
+    cp "/tmp/ecran-${MODE}.png" "${OUT}/${nom}-ECHEC.png"; return 1
+}
+arreter() { hmp "quit"; wait "$QEMU_PID" 2>/dev/null || true; }
+
+# ---------- 2. Installation ----------
+demarrer avec-iso
+sleep 8; snap "01-cle-usb-menu"
+touche ret
+if r=$(attendre 900 "02-ecran-choix" choix); then
+    note "Écran « Où installer GearOS ? » affiché après ${r#* } s"
+else
+    note "ÉCHEC : écran de choix jamais affiché"; arreter; exit 1
+fi
+if [[ "$MODE" == "remplacer" ]]; then
+    ecrire "2"; touche ret; sleep 3; snap "03-confirmation"
+    ecrire "EFFACER"; touche ret; sleep 3; snap "04-choix-fait"
+else
+    ecrire "1"; touche ret; sleep 3; snap "04-choix-fait"
+fi
+touche ret   # « Appuie sur Entrée pour continuer »
+if [[ "$MODE" == "apercu" ]]; then
+    # Clé USB telle que donnée aux gens : on regarde seulement l'installateur, sans installer
+    for i in 1 2 3 4 5 6; do sleep 30; snap "05-installateur-$(printf %02d $((i * 30)))s"; done
+    arreter; rm -f "$DISQUE"; note "Fin de l'aperçu"; exit 0
+fi
+DEBUT=$(date +%s)
+if r=$(attendre 3600 "05-apres-installation" bleu connexion); then
+    note "Installation terminée et redémarrage en $(( $(date +%s) - DEBUT )) s"
+else
+    note "ÉCHEC : rien après l'installation (ni écran bleu de clé, ni GearOS)"; arreter; exit 1
+fi
+if [[ "${r%% *}" == "bleu" ]]; then
+    note "Écran bleu « clé Secure Boot » affiché au premier redémarrage"
+    # Une touche -> Enroll MOK -> Continue -> Yes -> mot de passe gearos -> Reboot
+    touche ret; sleep 3; snap "06-cle-menu"
+    touche down; touche ret; sleep 3; snap "07-cle-enroll"
+    touche down; touche ret; sleep 3; snap "08-cle-confirmer"
+    touche down; touche ret; sleep 3; snap "09-cle-mot-de-passe"
+    ecrire "gearos"; touche ret; sleep 3; snap "10-cle-redemarrer"
+    touche ret
+    if r=$(attendre 900 "11-ecran-connexion" connexion); then
+        note "Premier démarrage : GearOS affiché ${r#* } s après l'écran bleu"
+    else
+        note "ÉCHEC : GearOS ne démarre pas après l'écran bleu"
+    fi
+else
+    (( SB )) && note "ATTENTION : pas d'écran bleu de clé, mais GearOS a démarré quand même"
+    note "Premier démarrage : GearOS affiché"
+fi
+sleep 90   # laisse le premier démarrage finir (menu de démarrage, clé de récupération)
+snap "12-ecran-connexion-apres-90s"
+# Redémarrage (Ctrl+Alt+Suppr à l'écran de connexion) : menu de démarrage et temps de démarrage
+touche ctrl-alt-delete
+T0=$(date +%s)
+for i in $(seq 1 30); do hmp "screendump ${OUT}/13-redemarrage-$(printf %02d "$i").png -f png"; sleep 1; done
+if r=$(attendre 600 "14-ecran-connexion-2e-demarrage" connexion); then
+    note "Deuxième démarrage : GearOS affiché $(( $(date +%s) - T0 )) s après Ctrl+Alt+Suppr (machine virtuelle, extinction comprise)"
+else
+    note "ÉCHEC : le deuxième démarrage n'arrive pas à GearOS"
+fi
+sleep 150   # laisse le temps à la mesure (mémoire au repos) de se faire
+snap "15-ecran-connexion-2e-demarrage-apres-150s"
+touche ctrl-alt-f9; sleep 4; snap "16-mot-de-passe-oublie"
+arreter
+
+# ---------- 4. Vérification du disque ----------
+LOOP=$(sudo losetup -fP --show "$DISQUE")
+note "Disque après :"
+sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
+sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LOOP" | sed 's/^/   /' >> "$RES"
+NTFS=$(sudo blkid -o device -t TYPE=ntfs "${LOOP}"p* 2>/dev/null | head -n1)
+if [[ "$MODE" == "cote" ]]; then
+    if [[ -n "$NTFS" ]] && sudo mount -t ntfs-3g -o ro "$NTFS" "$M"; then
+        SOMME_APRES=$(sudo sha256sum "$M/Users/David/Pictures/photo-vacances.jpg" 2>/dev/null | cut -d' ' -f1)
+        [[ "$SOMME_APRES" == "$SOMME_AVANT" ]] && note "OK : Windows et la photo de test sont intacts" || note "ÉCHEC : la photo de test a changé"
+        sudo umount "$M"
+    else
+        note "ÉCHEC : partition Windows introuvable"
+    fi
+    for p in "${LOOP}"p*; do
+        if [[ "$(sudo blkid -o value -s TYPE "$p")" == "vfat" ]] && sudo mount -o ro "$p" "$M"; then
+            note "Partition EFI $p : $(sudo ls "$M/EFI" | tr '\n' ' ')"
+            sudo umount "$M"
+        fi
+    done
+else
+    [[ -z "$NTFS" ]] && note "OK : Windows effacé, tout le disque est à GearOS" || note "ÉCHEC : Windows est encore là"
+fi
+for p in "${LOOP}"p*; do
+    if [[ "$(sudo blkid -o value -s LABEL "$p")" == "boot" ]] || sudo blkid "$p" | grep -q 'LABEL="boot"'; then
+        if sudo mount -o ro "$p" "$M"; then
+            note "Menu de démarrage (custom.cfg) :"; sudo cat "$M/grub2/custom.cfg" 2>/dev/null | sed 's/^/   /' >> "$RES"
+            sudo umount "$M"
+        fi
+    fi
+done
+# Taille de GearOS installé et mesures prises dans GearOS (mémoire, démarrage)
+BT=$(sudo blkid -o device -t TYPE=btrfs "${LOOP}"p* 2>/dev/null | head -n1)
+if [[ -n "$BT" ]] && sudo mount -o ro,subvolid=5 "$BT" "$M"; then
+    note "Espace utilisé par GearOS installé (avec toutes les applis) : $(sudo df -h --output=used "$M" | tail -n1 | tr -d ' ')"
+    MES=$(sudo find "$M" -path '*/log/gearos-mesures.txt' 2>/dev/null | head -n1)
+    if [[ -n "$MES" ]]; then note "Mesures prises dans GearOS :"; sudo cat "$MES" | sed 's/^/   /' >> "$RES"
+    else note "Mesures dans GearOS : fichier introuvable"; fi
+    sudo umount "$M"
+fi
+sudo losetup -d "$LOOP"
+rm -f "$DISQUE"
+note "Fin du test ${MODE}"

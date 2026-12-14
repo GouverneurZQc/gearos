@@ -6,11 +6,15 @@ KS=/tmp/gearos-disque.ks
 MIN_GO=40
 echo "# Choix fait à l'écran GearOS" > "$KS"
 
+VT_AVANT=$(fgconsole 2>/dev/null || echo 1)
+retour() { printf '\e]R'; clear; chvt "$VT_AVANT"; }
 exec </dev/tty8 >/dev/tty8 2>&1
 chvt 8
-V=$'\e[1;38;5;135m'; C=$'\e[1;38;5;45m'; R=$'\e[1;31m'; G=$'\e[1m'; N=$'\e[0m'
+# Couleurs GearOS sur l'écran texte : violet et bleu néon à la place du magenta et du cyan
+printf '\e]P55a1fd1\e]PDaf5fff\e]P6008fb3\e]PE33ddff'
+V=$'\e[1;35m'; C=$'\e[1;36m'; R=$'\e[1;31m'; G=$'\e[1m'; N=$'\e[0m'
 
-titre() { clear; printf '\n  %s⚙  GearOS%s  —  installation\n\n' "$V" "$N"; }
+titre() { clear; printf '\n  %sGearOS%s - installation\n\n' "$V" "$N"; }
 go() { echo $(( $1 / 1000000000 )); }
 pause() { printf '\n  Appuie sur Entrée pour continuer... '; read -r _; }
 
@@ -39,7 +43,7 @@ if (( ${#DISQUES[@]} == 0 )); then
     titre
     echo "  Aucun disque interne trouvé automatiquement."
     echo "  L'installateur va te montrer l'écran avancé pour choisir le disque toi-même."
-    pause; chvt 1; exit 0
+    pause; retour; exit 0
 fi
 
 DISQUE="${DISQUES[0]}"
@@ -127,4 +131,4 @@ echo "  Rien n'est encore écrit sur le disque. L'installateur va maintenant te 
 echo "  ta langue, ton fuseau horaire et ton nom d'utilisateur. Le disque est modifié seulement"
 echo "  quand tu cliques « Commencer l'installation »."
 pause
-chvt 1
+retour
