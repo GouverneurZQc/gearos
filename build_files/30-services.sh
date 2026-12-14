@@ -8,6 +8,12 @@ sed -i "s/@OS_ID@/${OS_ID}/g" \
     /usr/lib/systemd/system/os-jeu-flatpaks.service \
     /usr/libexec/os-jeu-flatpaks
 chmod 0755 /usr/libexec/os-jeu-flatpaks
+# Accueil à la première session, Poste de travail, Aide : ton nom à la place de GearOS si tu le changes
+sed -i -e "s/@OS_ID@/${OS_ID}/g" -e "s/@OS_NAME@/${OS_NAME}/g" /usr/libexec/os-jeu-accueil
+if [[ "${OS_NAME}" != "GearOS" ]]; then
+    sed -i "s/GearOS/${OS_NAME}/g" /usr/libexec/os-jeu-aide /usr/share/applications/os-jeu-*.desktop
+fi
+chmod 0755 /usr/libexec/os-jeu-accueil /usr/libexec/os-jeu-poste /usr/libexec/os-jeu-aide
 systemctl enable os-jeu-flatpaks.service
 
 # Vérification de la signature des mises à jour (seulement si cosign.pub est fourni)

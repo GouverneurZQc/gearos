@@ -1,0 +1,56 @@
+#!/usr/bin/bash
+# « Poste de travail » : tous les disques du PC dans l'explorateur de fichiers, un peu comme sous Windows.
+# Linux ne met pas de lettres C:, D:, E: sur les disques : chaque disque apparaît sous son nom et sa taille.
+# Les disques pas encore ouverts (disque de Windows, disque de jeux, clé USB) sont ouverts au passage;
+# le système peut demander le mot de passe une fois pour les disques internes.
+set -u
+
+DOSSIER="${XDG_RUNTIME_DIR:-/tmp}/poste-de-travail"
+rm -rf "${DOSSIER}"
+mkdir -p "${DOSSIER}"
+
+taille() { # 512110190592 -> « 477 Go »
+    awk -v o="$1" 'BEGIN { split("o Ko Mo Go To", u, " "); i = 1;
+        while (o >= 1000 && i < 5) { o /= 1000; i++ } printf "%d %s", o + 0.5, u[i] }'
+}
+
+# Types de partitions à laisser tranquilles : démarrage EFI, réservée et récupération de Windows
+IGNORER='c12a7328-f81f-11d2-ba4b-00a0c93ec93b|e3c9e316-0b5c-4db8-817d-f92df00215ae|de94bba4-06d1-4d40-a16a-bfd50179d6ac|0xef|0x27'
+
+lister() {
+    lsblk -J -b -o PATH,TYPE,FSTYPE,LABEL,SIZE,MOUNTPOINTS,PARTTYPE 2>/dev/null \
+      | jq -r --arg ign "${IGNORER}" '
+          [.. | objects | select(.type? == "part" or .type? == "crypt" or (.type? == "disk" and (.children? == null)))]
+          | .[]
+          | select(.fstype != null and (.fstype | test("^(ntfs|ntfs3|exfat|vfat|ext4|ext3|btrfs|xfs)$")))
+          | select((.parttype // "") | ascii_downcase | test($ign) | not)
+          | select(.size >= 2000000000 or (.path | test("^/dev/sd")))
+          | [.path, (.fstype), (.label // ""), (.size | tostring), ((.mountpoints // []) | map(select(. != null)) | .[0] // "")]
+          | @tsv'
+}
+
+# 1. Ouvre les disques pas encore ouverts
+while IFS=$'\t' read -r dev fs label size mnt; do
+    if [[ -z "${mnt}" ]]; then
+        udisksctl mount -b "${dev}" >/dev/null 2>&1 || true
+    fi
+done < <(lister)
+
+# 2. Un raccourci par disque, avec un nom clair
+ln -s "${HOME}" "${DOSSIER}/Mes fichiers"
+while IFS=$'\t' read -r dev fs label size mnt; do
+    [[ -n "${mnt}" ]] || continue
+    case "${mnt}" in
+        /|/boot|/boot/*|/sysroot|/sysroot/*|/var|/var/*|/usr|/etc|/home|/var/home) continue ;;
+    esac
+    nom="${label}"
+    if [[ -d "${mnt}/Windows/System32" ]]; then nom="Windows"
+    elif [[ -z "${nom}" ]]; then nom="Disque"
+    fi
+    nom="${nom//\//-} ($(taille "${size}"))"
+    i=2; base="${nom}"
+    while [[ -e "${DOSSIER}/${nom}" ]]; do nom="${base} ${i}"; i=$((i + 1)); done
+    ln -s "${mnt}" "${DOSSIER}/${nom}"
+done < <(lister)
+
+exec dolphin --new-window "${DOSSIER}"

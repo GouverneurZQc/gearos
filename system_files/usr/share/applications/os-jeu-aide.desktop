@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Aide GearOS
+GenericName=Une question sur ton PC
+Comment=Pose n'importe quelle question sur GearOS; une IA te répond étape par étape
+Comment[en]=Ask any question about GearOS
+Exec=/usr/libexec/os-jeu-aide
+Icon=os-jeu-aide
+Terminal=false
+Categories=System;Utility;Documentation;
+Keywords=aide;help;question;IA;AI;support;problème;comment;
+StartupNotify=true

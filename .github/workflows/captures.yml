@@ -65,6 +65,7 @@ jobs:
           cat > Containerfile.captures <<EOT
           FROM ${IMAGE}
           RUN mkdir -p /var/home && useradd -m -G wheel joueur && echo 'joueur:gearos' | chpasswd
+          RUN echo 'LANG=fr_CA.UTF-8' > /etc/locale.conf
           EOT
           cat Containerfile.captures
           sudo podman build -t localhost/gearos-captures:latest -f Containerfile.captures .

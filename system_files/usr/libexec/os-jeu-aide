@@ -1,0 +1,33 @@
+#!/usr/bin/bash
+# « Aide GearOS » : pose ta question sur l'OS; elle part vers Claude avec une description de GearOS,
+# pour que la réponse corresponde à ton système (et pas à Windows ou à un autre Linux).
+# Aucune clé ni aucun compte n'est fourni : chaque personne se connecte elle-même (compte gratuit).
+set -u
+
+QUESTION=""
+if command -v kdialog >/dev/null 2>&1; then
+    QUESTION=$(kdialog --title "Aide GearOS" --geometry 640x180 \
+        --inputbox "Pose ta question sur GearOS (installer un jeu ou une appli, imprimante, Wi-Fi, manette, un problème...) :" "") || exit 0
+fi
+
+CONTEXTE="Je suis sur GearOS, un système de jeu gratuit basé sur Linux. Détails techniques : bâti sur Bazzite (Fedora Atomic), bureau KDE Plasma 6, Wayland. \
+Le système est en lecture seule et se met à jour tout seul (bootc / rpm-ostree), avec retour à la version précédente au démarrage. \
+Les applis s'installent avec le « Magasin GearOS » (Bazaar, Flathub) ou flatpak; les programmes Windows avec « Programmes Windows » (Bottles); \
+les jeux avec Steam (Proton) et Heroic (Epic, GOG); les commandes « ujust » sont disponibles. \
+Réponds en français simple, étape par étape, pour quelqu'un qui vient de Windows. Évite dnf install sauf en dernier recours."
+
+if [[ -n "${QUESTION// }" ]]; then
+    TEXTE="${CONTEXTE}
+
+Ma question : ${QUESTION}"
+else
+    TEXTE="${CONTEXTE}
+
+Bonjour! J'ai une question sur mon système."
+fi
+URL="https://claude.ai/new?q=$(jq -rn --arg s "${TEXTE}" '$s | @uri')"
+
+if flatpak info com.google.Chrome >/dev/null 2>&1; then
+    exec flatpak run com.google.Chrome --app="${URL}"
+fi
+exec xdg-open "${URL}"

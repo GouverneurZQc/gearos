@@ -1,0 +1,50 @@
+#!/usr/bin/bash
+# Première ouverture de session de chaque personne :
+#  1. noms et icônes GearOS pour les applis installées au premier démarrage (Vidéos, Images, etc.)
+#  2. Poste de travail et Aide GearOS sur le bureau
+#  3. un avis pendant que les applis de base s'installent, puis un autre quand elles sont prêtes
+set -u
+
+ID="@OS_ID@"
+NOM="@OS_NAME@"
+FAIT="${HOME}/.local/state/${ID}/accueil-1"
+
+# 1. Noms et icônes GearOS (refait à chaque session : ça suit les mises à jour de GearOS)
+mkdir -p "${HOME}/.local/share/applications"
+for f in "/usr/share/${ID}/applications/"*.desktop; do
+    [[ -f "$f" ]] || continue
+    cible="${HOME}/.local/share/applications/$(basename "$f")"
+    # On ne touche pas à un lanceur que la personne a modifié elle-même
+    if [[ ! -e "${cible}" ]] || grep -q "^X-${ID}-Gere=true" "${cible}"; then
+        cp -f "$f" "${cible}"
+    fi
+done
+
+if [[ -f "${FAIT}" ]]; then exit 0; fi
+mkdir -p "$(dirname "${FAIT}")"
+
+# 2. Raccourcis sur le bureau
+BUREAU=$(xdg-user-dir DESKTOP 2>/dev/null || echo "${HOME}/Desktop")
+[[ "${BUREAU}" == "${HOME}" ]] && BUREAU="${HOME}/Desktop"
+mkdir -p "${BUREAU}"
+for app in os-jeu-poste os-jeu-aide; do
+    if [[ -f "/usr/share/applications/${app}.desktop" ]]; then
+        install -m 0755 "/usr/share/applications/${app}.desktop" "${BUREAU}/${app}.desktop"
+    fi
+done
+touch "${FAIT}"
+
+# 3. Avis d'installation des applis de base
+avis() { notify-send -a "${NOM}" -i "${ID}-logo" "$1" "$2" 2>/dev/null || true; }
+pret() { compgen -G "/var/lib/${ID}/flatpaks-*.fait" >/dev/null; }
+if ! pret; then
+    avis "Installation de tes applis" "${NOM} installe Chrome, Discord, Heroic, OBS, Blender et les autres. Garde Internet branché; un avis te dira quand c'est prêt."
+    for ((i = 0; i < 360; i++)); do   # jusqu'à 1 h
+        sleep 10
+        if pret; then break; fi
+    done
+    kbuildsycoca6 >/dev/null 2>&1 || true
+    if pret; then
+        avis "Tes applis sont prêtes" "Chrome, Discord, Heroic, OBS, Blender et les autres sont dans le menu et le panneau."
+    fi
+fi

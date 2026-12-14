@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Accueil GearOS
+Exec=/usr/libexec/os-jeu-accueil
+NoDisplay=true
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;

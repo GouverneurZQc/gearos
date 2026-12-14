@@ -8,6 +8,9 @@ set -ouex pipefail
 PAQUETS=(
     librsvg2-tools   # sert à fabriquer les logos à la bâtisse
     libjxl-utils     # sert à convertir le fond d'écran
+    kdialog          # fenêtre de question d'Aide GearOS
+    libnotify        # avis « Installation de tes applis »
+    glibc-langpack-fr # français
 )
 dnf5 install -y --setopt=install_weak_deps=False "${PAQUETS[@]}"
 

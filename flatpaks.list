@@ -3,16 +3,14 @@
 # Les identifiants se trouvent sur https://flathub.org
 # Steam et Lutris ne sont pas ici : ils sont déjà dans le système.
 
-# --- Base (la même que Bazzite installe normalement) ---
-org.mozilla.firefox                  # navigateur
-com.github.tchx84.Flatseal           # permissions des applis
-io.github.flattool.Warehouse         # gestion des applis
+# --- Base ---
+# (Firefox, Flatseal, Warehouse et Protontricks retirés : Chrome est le navigateur, le reste était technique)
 com.vysp3r.ProtonPlus                # versions de Proton pour Steam
-com.github.Matoking.protontricks     # réglages Proton par jeu
 org.kde.haruna                       # lecteur vidéo
 org.kde.gwenview                     # images
 org.kde.okular                       # PDF
 org.kde.kcalc                        # calculatrice
+com.usebottles.bottles               # « Programmes Windows » : lancer des .exe
 
 # --- Choisies par David ---
 com.heroicgameslauncher.hgl          # Epic Games, GOG, Amazon

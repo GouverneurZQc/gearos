@@ -44,6 +44,10 @@ ecrire() {
             " ") touche spc ;;
             "-") touche minus ;;
             ".") touche dot ;;
+            ";") touche semicolon ;;
+            ",") touche comma ;;
+            "=") touche equal ;;
+            "/") touche slash ;;
             *) touche "$c" ;;
         esac
     done
@@ -64,22 +68,36 @@ while (( t < 140 )); do snap "$(printf 'session-%03ds' "$t")"; sleep 19; t=$((t 
 snap "10-bureau"
 # Menu des applis
 touche meta_l; sleep 4; snap "11-menu"
-ecrire "heroic"; sleep 3; snap "12-menu-recherche-heroic"
-touche esc; sleep 1; touche esc; sleep 2
-# Terminal avec fastfetch (logo et nom de l'OS)
-touche ctrl-alt-t; sleep 8; snap "13-terminal"
-ecrire "fastfetch"; touche ret; sleep 5; snap "14-fastfetch"
+touche esc; sleep 2
+# Lanceur par recherche (Alt+Espace) : lance <texte> <attente> <capture>
+lance() { touche alt-spc; sleep 3; ecrire "$1"; sleep 4; touche ret; sleep "$2"; snap "$3"; }
+# Poste de travail
+lance "poste" 12 "12-poste-de-travail"
+touche ctrl-q; sleep 3
+# Configuration (réglages et périphériques)
+lance "configuration" 12 "13-configuration"
+touche ctrl-q; sleep 3
+# Terminal : sécurité, temps de démarrage, applis installées
+touche ctrl-alt-t; sleep 8; snap "14-terminal"
+ecrire "fastfetch"; touche ret; sleep 5; snap "15-fastfetch"
+ecrire "clear; getenforce; systemctl is-active firewalld; systemd-analyze; flatpak list --app --columns=name"; touche ret; sleep 8
+snap "16-securite-demarrage"
 ecrire "exit"; touche ret; sleep 3
 # À propos de ce système
-touche alt-spc; sleep 3; ecrire "kinfocenter"; sleep 3; touche ret; sleep 12; snap "15-a-propos"
+lance "kinfocenter" 12 "17-a-propos"
 touche ctrl-q; sleep 3
-# Appli Assistants IA
-touche alt-spc; sleep 3; ecrire "assistants"; sleep 4; snap "16-recherche-assistants-ia"
-touche ret; sleep 30; snap "17-assistants-ia"
-sleep 30; snap "18-assistants-ia-plus-tard"
+# Aide GearOS : la fenêtre de question, puis la réponse dans le navigateur
+lance "aide" 6 "18-aide-question"
+ecrire "comment installer un jeu epic games"; sleep 1; snap "18-aide-question-ecrite"
+touche ret; sleep 30; snap "19-aide-reponse"
+touche ctrl-w; sleep 3
+# Assistants IA
+lance "assistants" 30 "20-assistants-ia"
 touche ctrl-w; sleep 2; touche ctrl-w; sleep 2; touche ctrl-w; sleep 3
-# Le bureau un peu plus tard (applis installées en arrière-plan)
-for n in 1 2 3; do sleep 40; snap "19-bureau-plus-tard-${n}"; done
+# Le bureau plus tard (applis installées en arrière-plan)
+for n in 1 2 3 4; do sleep 60; snap "21-bureau-plus-tard-${n}"; done
+touche meta_l; sleep 4; snap "22-menu-plus-tard"
+touche esc; sleep 2
 
 hmp "quit"
 wait "$QEMU_PID" || true

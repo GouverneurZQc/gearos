@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Poste de travail
+GenericName=Tous les disques du PC
+Comment=Voir et ouvrir tous les disques : disque du système, disque de Windows, disques de jeux, clés USB
+Comment[en]=See and open every drive on this PC
+Exec=/usr/libexec/os-jeu-poste
+Icon=os-jeu-poste
+Terminal=false
+Categories=System;FileManager;
+Keywords=poste;travail;ordinateur;ce PC;disque;disques;C:;D:;E:;USB;drive;computer;
+StartupNotify=true
