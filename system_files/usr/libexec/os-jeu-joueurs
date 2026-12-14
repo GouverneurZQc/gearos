@@ -1,0 +1,141 @@
+#!/usr/bin/python3
+"""Joueurs : chaque personne a son espace (bureau, fichiers, sauvegardes, style), et les jeux se partagent.
+  - Voir les joueurs du PC
+  - Changer de joueur sans fermer la session en cours
+  - Ajouter un joueur (écran Utilisateurs de Configuration)
+  - Dossier de jeux partagé /var/jeux : installé une fois, jouable par tout le monde
+"""
+import os, pwd, grp, subprocess, sys
+from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QFont, QPainterPath
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+                             QListWidget, QListWidgetItem, QMessageBox)
+
+NOM = "@OS_NAME@"
+PARTAGE = "/var/jeux"
+
+
+def joueurs():
+    admins = set(grp.getgrnam("wheel").gr_mem) if "wheel" in {g.gr_name for g in grp.getgrall()} else set()
+    l = []
+    for p in pwd.getpwall():
+        if 1000 <= p.pw_uid < 60000 and p.pw_shell not in ("/sbin/nologin", "/usr/sbin/nologin", "/bin/false"):
+            nom = (p.pw_gecos.split(",")[0] or p.pw_name)
+            l.append((p.pw_name, nom, p.pw_name in admins))
+    return sorted(l, key=lambda x: x[1].lower())
+
+
+def avatar(login, nom, taille=56):
+    for f in (f"/var/lib/AccountsService/icons/{login}", os.path.expanduser(f"~{login}/.face.icon")):
+        if os.access(f, os.R_OK):
+            px = QPixmap(f)
+            if not px.isNull():
+                px = px.scaled(taille, taille, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                               Qt.TransformationMode.SmoothTransformation)
+                break
+    else:
+        px = None
+    rond = QPixmap(taille, taille)
+    rond.fill(Qt.GlobalColor.transparent)
+    p = QPainter(rond)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    chemin = QPainterPath()
+    chemin.addEllipse(0, 0, taille, taille)
+    p.setClipPath(chemin)
+    if px:
+        p.drawPixmap(0, 0, px)
+    else:
+        teintes = ["#5a1fd1", "#7a3cf0", "#008fb3", "#b3006b", "#2e8b57", "#c25e00"]
+        p.fillRect(0, 0, taille, taille, QColor(teintes[sum(map(ord, login)) % len(teintes)]))
+        p.setPen(QColor("white"))
+        f = QFont()
+        f.setPixelSize(taille // 2)
+        f.setBold(True)
+        p.setFont(f)
+        p.drawText(rond.rect(), Qt.AlignmentFlag.AlignCenter, nom[:1].upper())
+    p.end()
+    return rond
+
+
+def changer_de_joueur():
+    # Écran de connexion par-dessus la session actuelle (elle reste ouverte, verrouillée)
+    for cmd in (["qdbus6", "org.kde.ksmserver", "/KSMServer", "org.kde.KSMServerInterface.openSwitchUserDialog"],
+                ["dbus-send", "--session", "--dest=org.kde.ksmserver", "--type=method_call", "/KSMServer",
+                 "org.kde.KSMServerInterface.openSwitchUserDialog"],
+                ["dbus-send", "--system", "--dest=org.freedesktop.DisplayManager", "--type=method_call",
+                 os.environ.get("XDG_SEAT_PATH", "/org/freedesktop/DisplayManager/Seat0"),
+                 "org.freedesktop.DisplayManager.Seat.SwitchToGreeter"]):
+        try:
+            if subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0:
+                return True
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return False
+
+
+def main():
+    app = QApplication(sys.argv)
+    w = QWidget()
+    w.setWindowTitle("Joueurs")
+    w.setWindowIcon(QIcon.fromTheme("system-users"))
+    w.resize(620, 600)
+    w.setStyleSheet("""
+        QWidget { background:#120b22; color:#ece6ff; font-size:11pt; }
+        QListWidget { background:#1a1030; border:1px solid #2e1d55; border-radius:10px; padding:6px; }
+        QListWidget::item { padding:8px; border-radius:8px; }
+        QListWidget::item:selected { background:#2a1856; }
+        QPushButton { background:#5a1fd1; border:none; border-radius:8px; padding:10px 16px; font-weight:bold; }
+        QPushButton:hover { background:#7a3cf0; }
+        QPushButton#doux { background:#24164a; }
+        QLabel { background:transparent; }
+    """)
+    v = QVBoxLayout(w)
+    moi = pwd.getpwuid(os.getuid()).pw_name
+    haut = QLabel(f"<h2 style='color:#af5fff'>Joueurs de ce PC</h2>"
+                  "Chaque joueur a son propre bureau, ses fichiers, ses sauvegardes et son style. "
+                  "Les jeux installés dans le dossier partagé servent à tout le monde.")
+    haut.setWordWrap(True)
+    v.addWidget(haut)
+    liste = QListWidget()
+    liste.setIconSize(QSize(56, 56))
+    for login, nom, admin in joueurs():
+        role = "Administrateur" if admin else "Joueur"
+        txt = f"{nom}\n{role}" + ("  ·  c'est toi" if login == moi else "")
+        it = QListWidgetItem(QIcon(avatar(login, nom)), txt)
+        liste.addItem(it)
+    v.addWidget(liste, 1)
+
+    h = QHBoxLayout()
+    b1 = QPushButton("Changer de joueur")
+    b1.setToolTip("Ta session reste ouverte : tu la retrouves telle quelle en te reconnectant.")
+    def changer():
+        if not changer_de_joueur():
+            QMessageBox.information(w, "Changer de joueur", "Ouvre le menu, puis Quitter → Changer d'utilisateur.")
+    b1.clicked.connect(changer)
+    b2 = QPushButton("Ajouter ou modifier un joueur")
+    b2.setObjectName("doux")
+    b2.clicked.connect(lambda: subprocess.Popen(["systemsettings", "kcm_users"]))
+    h.addWidget(b1)
+    h.addWidget(b2)
+    v.addLayout(h)
+
+    note = QLabel(
+        "<b>Jeux partagés</b> : dans Steam, ouvre Paramètres → Stockage → Ajouter un lecteur, choisis "
+        f"<b>{PARTAGE}</b>, puis installe tes jeux là. Les autres joueurs ajoutent le même dossier dans leur Steam "
+        "et jouent sans retélécharger. Les sauvegardes Steam Cloud restent à chacun; un jeu Windows sans Steam Cloud "
+        "peut garder une seule sauvegarde pour tout le monde dans ce dossier.<br><span style='color:#a99ccc'>Pour Epic et GOG (Heroic) : Paramètres → "
+        f"Dossier d'installation par défaut → {PARTAGE}. Un joueur Administrateur peut changer les réglages du PC; "
+        "un Joueur non.</span>")
+    note.setWordWrap(True)
+    note.setTextFormat(Qt.TextFormat.RichText)
+    v.addWidget(note)
+    b3 = QPushButton("Ouvrir le dossier de jeux partagé")
+    b3.setObjectName("doux")
+    b3.clicked.connect(lambda: subprocess.Popen(["xdg-open", PARTAGE]))
+    v.addWidget(b3)
+    w.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

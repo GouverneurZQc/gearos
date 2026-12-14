@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Joueurs
+Comment=Chaque joueur son espace; changer de joueur; jeux partagés
+Exec=/usr/libexec/os-jeu-joueurs
+Icon=os-jeu-joueurs
+Categories=System;Settings;
+Keywords=joueur;compte;utilisateur;profil;famille;changer;partager;
