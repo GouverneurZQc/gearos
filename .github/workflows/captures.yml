@@ -15,8 +15,8 @@ env:
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder:latest"
 
 concurrency:
-  group: captures
-  cancel-in-progress: true
+  group: captures-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   captures:

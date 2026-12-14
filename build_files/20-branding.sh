@@ -152,6 +152,13 @@ for img in "${WP_DIR}"/bazzite/*/contents/images/*; do
     if [[ -e "$img" || -L "$img" ]]; then ln -sf "${WP}" "$img"; fi
 done
 # On retire les fonds d'écran à l'effigie de Bazzite et Universal Blue
-rm -f "${WP_DIR}"/bazzite-blue.png "${WP_DIR}"/bazzite-glass.png "${WP_DIR}"/ublue.png
+rm -f "${WP_DIR}"/bazzite-blue.png "${WP_DIR}"/bazzite-glass.png "${WP_DIR}"/ublue.png \
+      "${WP_DIR}"/convergence.jxl "${WP_DIR}"/convergence.png \
+      "${WP_DIR}"/giants.jxl "${WP_DIR}"/penguins.jxl
+# ... et ceux de Fedora (F45, Fedora, fonds GNOME)
+rm -rf "${WP_DIR}"/F[0-9][0-9] "${WP_DIR}"/Fedora \
+       /usr/share/backgrounds/f[0-9][0-9] /usr/share/backgrounds/fedora-workstation
+# « Default » de Fedora est un lien vers son fond : on le retire, KDE retombe sur le sien
+if [[ -L "${WP_DIR}/Default" ]]; then rm -f "${WP_DIR}/Default"; fi
 
 rm -rf "${TMPL}"

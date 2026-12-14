@@ -11,6 +11,9 @@ on:
       - main
     paths-ignore:
       - '**/README.md'
+      - 'tests/**'
+      - '.github/workflows/captures.yml'
+      - '.github/workflows/build-disk.yml'
   workflow_dispatch:
 
 env:
