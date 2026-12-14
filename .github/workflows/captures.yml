@@ -58,45 +58,56 @@ jobs:
           echo "${TOKEN}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           sudo podman pull "${IMAGE}"
 
-      - name: Version de test (connexion automatique)
+      - name: Version de test (compte joueur, connexion automatique)
         run: |
           set -euo pipefail
-          # Seul ajout pour le test : la session s'ouvre toute seule, sans mot de passe à taper.
+          # Seuls ajouts pour le test : un compte « joueur » et la session qui s'ouvre toute seule.
           cat > Containerfile.captures <<EOT
           FROM ${IMAGE}
-          RUN mkdir -p /etc/sddm.conf.d && printf '[Autologin]\nUser=joueur\nSession=plasma\n' > /etc/sddm.conf.d/zz-captures.conf
+          RUN mkdir -p /var/home && useradd -m -G wheel joueur && echo 'joueur:gearos' | chpasswd && \\
+              mkdir -p /etc/sddm.conf.d && \\
+              printf '[Autologin]\\nUser=joueur\\nSession=plasma\\n' > /etc/sddm.conf.d/zz-captures.conf
           EOT
+          cat Containerfile.captures
           sudo podman build -t localhost/gearos-captures:latest -f Containerfile.captures .
-          cat > captures.toml <<'EOT'
-          [[customizations.user]]
-          name = "joueur"
-          password = "gearos"
-          groups = ["wheel"]
-
-          [[customizations.filesystem]]
-          mountpoint = "/"
-          minsize = "30 GiB"
-          EOT
 
       - name: Fabriquer le disque virtuel
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mkdir -p output
-          sudo podman run --rm --privileged --pull=newer \
-            --security-opt label=type:unconfined_t \
-            -v ./output:/output \
-            -v ./captures.toml:/config.toml:ro \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            "${BIB_IMAGE}" \
-            --type qcow2 --use-librepo=True \
-            localhost/gearos-captures:latest
+          # 1er essai : bootc-image-builder
+          if sudo podman run --rm --privileged --pull=newer \
+              --security-opt label=type:unconfined_t \
+              --security-opt apparmor=unconfined \
+              -v ./output:/output \
+              -v /var/lib/containers/storage:/var/lib/containers/storage \
+              "${BIB_IMAGE}" \
+              build --output /output --type qcow2 --use-librepo=True \
+              localhost/gearos-captures:latest; then
+            DISQUE=output/qcow2/disk.qcow2
+          else
+            # 2e essai : l'image s'installe elle-même sur un disque virtuel
+            echo "::warning::bootc-image-builder a échoué, essai avec bootc install to-disk"
+            sudo rm -rf output && mkdir -p output
+            truncate -s 40G output/disk.raw
+            sudo podman run --rm --privileged --pid=host \
+              --security-opt label=type:unconfined_t \
+              --security-opt apparmor=unconfined \
+              -v /dev:/dev \
+              -v /var/lib/containers:/var/lib/containers \
+              -v ./output:/output \
+              localhost/gearos-captures:latest \
+              bootc install to-disk --via-loopback --generic-image --filesystem btrfs --wipe /output/disk.raw || exit 1
+            DISQUE=output/disk.raw
+          fi
           sudo chown -R "$(id -u):$(id -g)" output
           ls -laR output
+          echo "DISQUE=${DISQUE}" >> "${GITHUB_ENV}"
           # On libère l'espace des images qui ne servent plus
           sudo podman rmi -a -f || true
 
       - name: Démarrer GearOS et prendre les captures
-        run: bash tests/captures.sh output/qcow2/disk.qcow2 captures
+        run: bash tests/captures.sh "${DISQUE}" captures
 
       - name: Téléverser les captures
         if: always()

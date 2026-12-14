@@ -6,6 +6,8 @@ set -uo pipefail
 DISQUE="$1"
 OUT="$2"
 MON=/tmp/qemu-mon.sock
+FORMAT=qcow2
+if [[ "${DISQUE}" == *.raw ]]; then FORMAT=raw; fi
 mkdir -p "$OUT"
 
 # Micrologiciel UEFI (comme un vrai PC); sinon BIOS
@@ -22,7 +24,7 @@ done
 qemu-system-x86_64 \
     -enable-kvm -cpu host -machine q35 -smp 4 -m 8G \
     "${FW[@]}" \
-    -drive "file=${DISQUE},if=virtio,format=qcow2" \
+    -drive "file=${DISQUE},if=virtio,format=${FORMAT}" \
     -device virtio-vga,xres=1920,yres=1080 \
     -device qemu-xhci -device usb-tablet \
     -nic user,model=virtio-net-pci \
