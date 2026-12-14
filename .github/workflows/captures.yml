@@ -58,15 +58,13 @@ jobs:
           echo "${TOKEN}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           sudo podman pull "${IMAGE}"
 
-      - name: Version de test (compte joueur, connexion automatique)
+      - name: Version de test (compte joueur)
         run: |
           set -euo pipefail
-          # Seuls ajouts pour le test : un compte « joueur » et la session qui s'ouvre toute seule.
+          # Seul ajout pour le test : un compte « joueur » (mot de passe gearos).
           cat > Containerfile.captures <<EOT
           FROM ${IMAGE}
-          RUN mkdir -p /var/home && useradd -m -G wheel joueur && echo 'joueur:gearos' | chpasswd && \\
-              mkdir -p /etc/sddm.conf.d && \\
-              printf '[Autologin]\\nUser=joueur\\nSession=plasma\\n' > /etc/sddm.conf.d/zz-captures.conf
+          RUN mkdir -p /var/home && useradd -m -G wheel joueur && echo 'joueur:gearos' | chpasswd
           EOT
           cat Containerfile.captures
           sudo podman build -t localhost/gearos-captures:latest -f Containerfile.captures .

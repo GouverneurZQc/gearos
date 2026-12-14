@@ -50,10 +50,15 @@ ecrire() {
 }
 
 sleep 3
-# Démarrage : une capture aux 10 s pendant 3 minutes, puis aux 30 s jusqu'à 11 minutes
+# Démarrage jusqu'à l'écran de connexion : une capture aux 10 s pendant 3 minutes
 t=0
 while (( t < 180 )); do snap "$(printf 'demarrage-%03ds' "$t")"; sleep 9; t=$((t + 10)); done
-while (( t < 660 )); do snap "$(printf 'demarrage-%03ds' "$t")"; sleep 29; t=$((t + 30)); done
+# Connexion du compte de test : on réveille l'écran, puis on tape le mot de passe
+touche shift; sleep 3; snap "05-ecran-connexion"
+ecrire "gearos"; touche ret
+# Ouverture de la session et installation des applis en arrière-plan : une capture aux 20 s
+t=0
+while (( t < 420 )); do snap "$(printf 'session-%03ds' "$t")"; sleep 19; t=$((t + 20)); done
 
 # Bureau
 snap "10-bureau"
