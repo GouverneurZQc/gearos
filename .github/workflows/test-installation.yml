@@ -69,6 +69,8 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
           # L'outil efface ses images puis les retélécharge : on la met dans un petit registre local
           docker run -d --name registre -p 5000:5000 registry:2
+          sudo mkdir -p /etc/containers/registries.conf.d
+          printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' | sudo tee /etc/containers/registries.conf.d/50-registre-local.conf
           for i in $(seq 1 20); do curl -fs http://localhost:5000/v2/ >/dev/null && break; sleep 1; done
           sudo podman push --tls-verify=false localhost/gearos-installateur:latest docker://localhost:5000/gearos-installateur:latest
 
@@ -80,7 +82,6 @@ jobs:
           builder-image: ${{ env.BIB_IMAGE }}
           config-file: ./disk_config/iso.toml
           image: localhost:5000/gearos-installateur:latest
-          tls-verify: false
           types: anaconda-iso
           additional-args: --use-librepo=True
 
