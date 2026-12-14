@@ -64,26 +64,27 @@ jobs:
           # on lui montre « fedora ». Le PC installé repasse sur l'image GearOS normale à la 1re mise à jour.
           printf 'FROM %s\nRUN sed -i -E "s/^ID=.*/ID=fedora/" /usr/lib/os-release && grep -E "^(ID|VERSION_ID)=" /usr/lib/os-release\n' "${IMAGE}" > Containerfile.iso
           sudo podman build -t localhost/gearos-installateur:latest -f Containerfile.iso .
-          # Ubuntu 26.04 bloque les « espaces de noms » dont le fabricant de clé a besoin (montage de /dev)
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
-          # L'outil efface ses images puis les retélécharge : on la met dans un petit registre local
-          docker run -d --name registre -p 5000:5000 registry:2
-          sudo mkdir -p /etc/containers/registries.conf.d
-          printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' | sudo tee /etc/containers/registries.conf.d/50-registre-local.conf
-          for i in $(seq 1 20); do curl -fs http://localhost:5000/v2/ >/dev/null && break; sleep 1; done
-          sudo podman push --tls-verify=false localhost/gearos-installateur:latest docker://localhost:5000/gearos-installateur:latest
 
-      # Même outil que la clé publique (build-disk.yml)
-      - name: Fabriquer l'ISO (bootc-image-builder)
+      # image-builder (le successeur de bootc-image-builder) : bâti sur Fedora, il lit les paquets Fedora 45
+      - name: Fabriquer l'ISO (image-builder)
         id: bib
-        uses: osbuild/bootc-image-builder-action@8661cd3832544ad68c12dcde8681b13ab0f56a8d # main
-        with:
-          builder-image: ${{ env.BIB_IMAGE }}
-          config-file: ./disk_config/iso.toml
-          image: localhost:5000/gearos-installateur:latest
-          types: anaconda-iso
-          additional-args: --use-librepo=True
+        run: |
+          set -uo pipefail
+          IB=ghcr.io/osbuild/image-builder-cli:latest
+          sudo podman pull "$IB"
+          sudo podman run --rm --privileged "$IB" --help | head -n 60 || true
+          sudo podman run --rm --privileged "$IB" build --help | head -n 60 || true
+          mkdir -p output
+          sudo podman run --rm --privileged \
+            --security-opt label=type:unconfined_t \
+            -v ./output:/output \
+            -v ./disk_config/iso.toml:/blueprint.toml:ro \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            "$IB" build --bootc-ref localhost/gearos-installateur:latest --blueprint /blueprint.toml \
+            --output-dir /output anaconda-iso
+          echo "output-directory=$PWD/output" >> "$GITHUB_OUTPUT"
+          find output -maxdepth 3 | head -n 20
+          find output -name '*.iso' | grep -q . || exit 1
 
       - name: Taille de l'ISO
         run: |
