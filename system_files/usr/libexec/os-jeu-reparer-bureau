@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# Le bureau (barre des tâches, menu, fond d'écran) ne répond plus : on le relance sans fermer tes applis.
+set -u
+systemctl --user restart plasma-plasmashell.service 2>/dev/null \
+    || { pkill -x plasmashell; sleep 1; setsid plasmashell >/dev/null 2>&1 & }
+sleep 4
+notify-send -a "@OS_NAME@" -i os-jeu-taches "Bureau relancé" "La barre des tâches et le menu ont été relancés. Tes applis ouvertes n'ont pas été fermées." 2>/dev/null

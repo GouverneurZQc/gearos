@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+# Lumières RGB aux couleurs GearOS (violet), avec OpenRGB.
+# Marche avec les marques qu'OpenRGB connaît (beaucoup de claviers, souris, cartes mères, RAM, cartes
+# graphiques); certaines marques ne sont pas prises en charge.
+#   os-jeu-rgb --session   à chaque session (si pas désactivé)
+#   os-jeu-rgb             menu : activer / désactiver
+#   os-jeu-rgb couleur RRGGBB
+set -u
+ID="@OS_ID@"
+ETAT="${HOME}/.local/state/${ID}/rgb-desactive"
+VIOLET="7A2CFF"
+command -v openrgb >/dev/null || { [[ "${1:-}" == "--session" ]] || kdialog --sorry "OpenRGB est absent."; exit 0; }
+
+appliquer() { timeout 40 openrgb --mode static --color "${1:-$VIOLET}" >/dev/null 2>&1; }
+compter() { timeout 30 openrgb --list-devices 2>/dev/null | grep -cE '^[0-9]+: '; }
+
+case "${1:-}" in
+--session) [[ -e "$ETAT" ]] || appliquer ;;
+couleur) appliquer "${2:-$VIOLET}" ;;
+*)
+    if [[ -e "$ETAT" ]]; then
+        kdialog --title "Lumières RGB" --yes-label "Activer" --no-label "Annuler" --yesno \
+            "Mettre tes lumières RGB en violet GearOS à chaque démarrage ?" || exit 0
+        rm -f "$ETAT"; appliquer
+        n=$(compter)
+        if (( n > 0 )); then
+            kdialog --title "Lumières RGB" --passivepopup "Violet appliqué sur ${n} appareil(s)." 5
+        else
+            kdialog --title "Lumières RGB" --sorry "Aucun appareil RGB reconnu. Ta marque n'est peut-être pas prise en charge par OpenRGB (le programme qui contrôle les lumières). Tu peux ouvrir OpenRGB pour voir."
+        fi
+    else
+        kdialog --title "Lumières RGB" --yes-label "Désactiver" --no-label "Garder" --yesno \
+            "Tes lumières RGB passent en violet GearOS à chaque démarrage. Arrêter ?" || exit 0
+        mkdir -p "$(dirname "$ETAT")"; touch "$ETAT"
+        kdialog --title "Lumières RGB" --passivepopup "Désactivé. Tes lumières garderont leur dernière couleur." 5
+    fi ;;
+esac

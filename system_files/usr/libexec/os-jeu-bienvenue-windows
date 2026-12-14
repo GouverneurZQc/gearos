@@ -1,0 +1,115 @@
+#!/usr/bin/bash
+# « Récupérer mes fichiers de Windows » : si Windows est installé à côté, copie tes photos, documents,
+# musique, vidéos, bureau et favoris (Chrome ou Edge) dans GearOS. Windows n'est jamais modifié :
+# son disque est ouvert en lecture seule et rien n'y est écrit ni effacé.
+#   os-jeu-bienvenue-windows           demande d'abord (première session)
+#   os-jeu-bienvenue-windows --menu    lancé depuis le menu
+set -u
+NOM="@OS_NAME@"
+ID="@OS_ID@"
+TITRE="Récupérer mes fichiers de Windows"
+ETAT="${HOME}/.local/state/${ID}/bienvenue-windows"
+
+# Partitions Windows (NTFS) de ce PC
+mapfile -t PARTS < <(lsblk -rpno NAME,FSTYPE | awk '$2 == "ntfs" { print $1 }')
+BITLOCKER=$(lsblk -rpno FSTYPE | grep -ci '^bitlocker$')
+if (( ${#PARTS[@]} == 0 )); then
+    if [[ "${1:-}" == "--menu" ]]; then
+        if (( BITLOCKER )); then
+            kdialog --title "$TITRE" --sorry "Windows est chiffré (BitLocker) : ${NOM} ne peut pas lire ses fichiers. Copie-les sur une clé USB à partir de Windows, ou désactive BitLocker dans Windows."
+        else
+            kdialog --title "$TITRE" --sorry "Aucun Windows trouvé sur ce PC."
+        fi
+    fi
+    exit 0
+fi
+
+# Monter en lecture seule et trouver les dossiers des personnes (C:\Users\...)
+declare -A SOURCE
+for p in "${PARTS[@]}"; do
+    mp=$(lsblk -rno MOUNTPOINT "$p" | head -n1)
+    if [[ -z "$mp" ]]; then
+        if ! out=$(udisksctl mount -b "$p" -o ro 2>&1); then
+            if grep -qiE 'hibernat|dirty|unclean' <<<"$out"; then
+                [[ "${1:-}" == "--menu" ]] && kdialog --title "$TITRE" --sorry "Windows n'est pas complètement éteint (« Démarrage rapide »). Démarre Windows, fais Redémarrer (pas Arrêter), choisis ${NOM} au menu, puis réessaie."
+            fi
+            continue
+        fi
+        mp=$(lsblk -rno MOUNTPOINT "$p" | head -n1)
+    fi
+    [[ -d "$mp/Users" ]] || continue
+    for u in "$mp"/Users/*/; do
+        n=$(basename "$u")
+        case "$n" in Public|Default|"Default User"|"All Users"|desktop.ini|WDAGUtilityAccount) continue ;; esac
+        [[ -d "$u/Desktop" || -d "$u/Documents" || -d "$u/Pictures" ]] || continue
+        SOURCE["$n"]="${u%/}"
+    done
+done
+(( ${#SOURCE[@]} )) || { [[ "${1:-}" == "--menu" ]] && kdialog --title "$TITRE" --sorry "Windows est là, mais aucun dossier de personne n'a été trouvé."; exit 0; }
+
+if [[ "${1:-}" != "--menu" ]]; then
+    [[ -e "$ETAT" ]] && exit 0
+    mkdir -p "$(dirname "$ETAT")"; touch "$ETAT"
+    kdialog --title "Bienvenue dans ${NOM}" --yes-label "Oui, copier" --no-label "Plus tard" --yesno \
+"Windows est installé à côté de ${NOM}.
+
+Veux-tu copier tes photos, documents, musique, vidéos, ton bureau et tes favoris dans ${NOM} ?
+Windows n'est pas touché : c'est une copie.
+
+(Tu pourras aussi le faire plus tard : menu → « Récupérer mes fichiers de Windows ».)" || exit 0
+fi
+
+# Choix de la personne Windows
+NOMS=("${!SOURCE[@]}")
+QUI="${NOMS[0]}"
+if (( ${#NOMS[@]} > 1 )); then
+    args=(); for n in "${NOMS[@]}"; do args+=("$n" "$n"); done
+    QUI=$(kdialog --title "$TITRE" --menu "Quel compte Windows est le tien ?" "${args[@]}") || exit 0
+fi
+SRC="${SOURCE[$QUI]}"
+
+QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo true)
+barre() { [[ -n "${dbus:-}" ]] && "$QDBUS" "${dbus% *}" "${dbus#* }" "$@" >/dev/null 2>&1; }
+taille() { du -sh "$1" 2>/dev/null | cut -f1; }
+CHOIX=$(kdialog --title "$TITRE" --separate-output --checklist "Quoi copier de « ${QUI} » ?" \
+    Pictures "Photos et images ($(taille "$SRC/Pictures"))" on \
+    Documents "Documents ($(taille "$SRC/Documents"))" on \
+    Desktop "Bureau ($(taille "$SRC/Desktop"))" on \
+    Music "Musique ($(taille "$SRC/Music"))" on \
+    Videos "Vidéos ($(taille "$SRC/Videos"))" on \
+    Downloads "Téléchargements ($(taille "$SRC/Downloads"))" off \
+    Favoris "Favoris de Chrome ou Edge" on) || exit 0
+[[ -n "$CHOIX" ]] || exit 0
+
+dest_de() {
+    case "$1" in
+    Pictures) xdg-user-dir PICTURES ;; Documents) xdg-user-dir DOCUMENTS ;; Desktop) xdg-user-dir DESKTOP ;;
+    Music) xdg-user-dir MUSIC ;; Videos) xdg-user-dir VIDEOS ;; Downloads) xdg-user-dir DOWNLOAD ;;
+    esac
+}
+mapfile -t LISTE <<<"$CHOIX"
+total=${#LISTE[@]}; i=0
+dbus=$(kdialog --title "$TITRE" --progressbar "Copie en cours..." "$total")
+for c in "${LISTE[@]}"; do
+    i=$((i + 1))
+    if [[ "$c" == "Favoris" ]]; then
+        barre setLabelText "Favoris..."
+        CH="${HOME}/.var/app/com.google.Chrome/config/google-chrome/Default"
+        for f in "$SRC/AppData/Local/Google/Chrome/User Data/Default/Bookmarks" "$SRC/AppData/Local/Microsoft/Edge/User Data/Default/Bookmarks"; do
+            if [[ -f "$f" && ! -e "$CH/Bookmarks" ]]; then
+                mkdir -p "$CH" && cp "$f" "$CH/Bookmarks" && break
+            fi
+        done
+    elif [[ -d "$SRC/$c" ]]; then
+        d="$(dest_de "$c")/Windows"
+        barre setLabelText "Copie : $(basename "$(dest_de "$c")")..."
+        mkdir -p "$d"
+        # Jamais d'écrasement; on saute les raccourcis et fichiers système de Windows
+        rsync -rt --ignore-existing --exclude='desktop.ini' --exclude='*.lnk' --exclude='Thumbs.db' \
+            --exclude='My Music' --exclude='My Pictures' --exclude='My Videos' "$SRC/$c/" "$d/" 2>/dev/null \
+            || cp -rn "$SRC/$c/." "$d/" 2>/dev/null
+    fi
+    barre Set "" value "$i"
+done
+barre close
+kdialog --title "$TITRE" --msgbox "C'est fait. Tes fichiers sont dans un dossier « Windows » à l'intérieur de Images, Documents, Bureau, Musique et Vidéos. Windows n'a pas été modifié."

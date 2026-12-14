@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Profils par jeu
+Comment=Réglages automatiques pour chaque jeu : mode partie et couleur des lumières
+Exec=/usr/libexec/os-jeu-profils-jeux
+Icon=os-jeu-partie
+Categories=Game;Settings;
+Keywords=profil;jeu;performance;rgb;réglages;

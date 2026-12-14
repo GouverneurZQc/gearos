@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# Mode télé : interface plein écran pour jouer à la manette sur une télé (Steam Big Picture),
+# avec le mode partie activé pendant ce temps. Quitter Big Picture remet le bureau normal.
+set -u
+NOM="@OS_NAME@"
+if [[ "$(/usr/libexec/os-jeu-mode-partie --etat)" == "inactif" ]]; then
+    /usr/libexec/os-jeu-mode-partie; PARTIE=1
+fi
+notify-send -a "$NOM" -i os-jeu-partie "Mode télé" "Steam s'ouvre en plein écran. Tes jeux Epic, GOG et Amazon y apparaissent si tu les ajoutes à Steam depuis Heroic." 2>/dev/null
+if pgrep -x steam >/dev/null; then
+    steam steam://open/bigpicture
+    # attendre que Steam se ferme ou quitte Big Picture
+    while pgrep -x steam >/dev/null && pgrep -f 'gamepadui|bigpicture' >/dev/null; do sleep 5; done
+else
+    steam -gamepadui
+fi
+[[ -n "${PARTIE:-}" ]] && /usr/libexec/os-jeu-mode-partie
+exit 0

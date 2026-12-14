@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Fin de tâche forcée
+Comment=Ferme de force un jeu ou une fenêtre figée (Ctrl+Alt+Échap)
+Exec=/usr/libexec/os-jeu-forcer-fermeture
+Icon=os-jeu-taches
+Categories=System;
+Keywords=figé;gelé;fermer;forcer;tuer;kill;bloqué;répond pas;fin de tâche;
+X-KDE-Shortcuts=Ctrl+Alt+Esc

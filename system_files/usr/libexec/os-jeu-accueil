@@ -43,6 +43,18 @@ nouvelles_pieces() {
 }
 nouvelles_pieces &
 
+# Profils par jeu (réglages appliqués quand un jeu démarre)
+pgrep -f "os-jeu-profils-jeux --veille" >/dev/null || /usr/libexec/os-jeu-profils-jeux --veille >/dev/null 2>&1 &
+
+# Lumières RGB en violet (si pas désactivé)
+/usr/libexec/os-jeu-rgb --session &
+
+# PC modeste : alléger tout seul (une seule fois)
+/usr/libexec/os-jeu-vieux-pc --auto &
+
+# Windows à côté : proposer de copier les fichiers (une seule fois)
+( sleep 20; /usr/libexec/os-jeu-bienvenue-windows ) &
+
 if [[ -f "${FAIT}" ]]; then exit 0; fi
 mkdir -p "$(dirname "${FAIT}")"
 

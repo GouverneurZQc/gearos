@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Mode télé (manette)
+Comment=Plein écran à la manette sur une télé, comme une console
+Exec=/usr/libexec/os-jeu-mode-tele
+Icon=os-jeu-partie
+Categories=Game;
+Keywords=télé;tv;console;manette;big picture;salon;

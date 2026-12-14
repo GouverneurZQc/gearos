@@ -18,3 +18,6 @@ com.discordapp.Discord               # Discord
 com.obsproject.Studio                # enregistrer et streamer
 org.blender.Blender                  # 3D
 com.google.Chrome                    # Google Chrome
+
+# --- Idées de David ---
+com.dec05eba.gpu_screen_recorder     # reprise instantanée : garder les 30 dernières secondes d'une partie

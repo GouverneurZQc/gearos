@@ -98,6 +98,14 @@ renomme org.kde.konsole.desktop              "Terminal"                os-jeu-te
 renomme systemsettings.desktop               "Configuration"           os-jeu-configuration
 renomme org.kde.kinfocenter.desktop          "Infos système"           os-jeu-infos
 renomme org.kde.plasma-systemmonitor.desktop "Gestionnaire des tâches" os-jeu-taches
+# Ctrl+Alt+Suppr et Ctrl+Maj+Échap ouvrent le Gestionnaire des tâches (comme sur Windows);
+# /etc/xdg/kglobalshortcutsrc retire Ctrl+Alt+Suppr de « Se déconnecter »
+SM="${APPS}/org.kde.plasma-systemmonitor.desktop"
+if [[ -f "${SM}" ]]; then
+    sed -i '/^X-KDE-Shortcuts=/d' "${SM}"
+    sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nX-KDE-Shortcuts=Ctrl+Alt+Del,Ctrl+Shift+Esc/' "${SM}"
+    grep -n 'X-KDE-Shortcuts' "${SM}"
+fi
 renomme org.kde.spectacle.desktop            "Capture d'écran"         os-jeu-capture
 renomme org.kde.ark.desktop                  "Archives"                os-jeu-archives
 renomme org.kde.filelight.desktop            "Espace disque"           os-jeu-disques
@@ -241,7 +249,10 @@ grep -rlis 'org.mozilla.firefox' /usr/share/ublue-os /usr/lib/systemd /usr/libex
 systemctl list-unit-files 2>/dev/null | grep -iE 'flatpak|yafti|wait-online' || true
 for g in /usr/lib/bootupd/grub2-static/*.cfg /usr/lib/bootupd/grub2-static/configs.d/*.cfg; do echo "--- $g"; grep -vE '^\s*(#|$)' "$g" | head -80; done 2>/dev/null || true
 jq -c '.default, (.transports.docker | keys)' /etc/containers/policy.json || true
-command -v mokutil kdialog notify-send python3 sysbench fio glmark2 lspci || true
+cat /etc/xdg/kglobalshortcutsrc || true
+sysctl -n kernel.sysrq 2>/dev/null || true; tail -n1 /usr/lib/sysctl.d/60-os-jeu-sysrq.conf || true
+systemctl is-enabled systemd-oomd 2>/dev/null || true
+command -v mokutil kdialog notify-send python3 sysbench fio glmark2 lspci rsync udisksctl kwriteconfig6 qdbus6 qdbus-qt6 qdbus balooctl6 tuned-adm mangohud || true
 python3 -c 'import PyQt6.QtWidgets; print("PyQt6 OK")' || true
 echo '--- Modules externes de Configuration (pour « Mon PC »)'
 grep -rls 'SystemSettingsExternalApp\|X-KDE-System-Settings-Parent-Category' /usr/share/kservices6 /usr/share/applications /usr/share/systemsettings 2>/dev/null | head -n 10 || true

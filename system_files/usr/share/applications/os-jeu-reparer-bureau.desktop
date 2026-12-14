@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Réparer le bureau
+Comment=Si la barre des tâches ou le menu gèle : les relance sans fermer tes applis (Ctrl+Alt+Maj+Échap)
+Exec=/usr/libexec/os-jeu-reparer-bureau
+Icon=os-jeu-taches
+Categories=System;
+Keywords=bureau;gelé;figé;barre des tâches;menu;bloqué;réparer;
+X-KDE-Shortcuts=Ctrl+Alt+Shift+Esc

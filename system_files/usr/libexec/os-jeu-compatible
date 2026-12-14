@@ -1,0 +1,179 @@
+#!/usr/bin/python3
+"""« Ça roule-tu sur GearOS ? » : avant d'acheter un jeu, voir s'il marche.
+Sources (communautaires, pas des garanties) :
+  - ProtonDB : notes des joueurs Linux pour les jeux Steam
+  - AreWeAntiCheatYet : l'anti-triche des jeux en ligne accepte-t-il Linux ?
+"""
+import json, sys, urllib.error, urllib.parse, urllib.request
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLineEdit,
+                             QPushButton, QLabel, QListWidget, QListWidgetItem)
+
+NOM = "@OS_NAME@"
+UA = {"User-Agent": "GearOS-compatibilite/1.0"}
+ANTITRICHE_URL = "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/master/games.json"
+
+NIVEAUX = {
+    "platinum": ("Parfait", "Marche du premier coup, comme sur Windows.", "#33dd88"),
+    "gold": ("Très bien", "Marche bien, parfois un petit réglage.", "#ffd24a"),
+    "silver": ("Correct", "Marche avec quelques défauts ou réglages.", "#c8c8d8"),
+    "bronze": ("Difficile", "Démarre, mais avec des problèmes.", "#d08a4a"),
+    "borked": ("Ne marche pas", "Les joueurs disent que ça ne marche pas.", "#ff5566"),
+    "native": ("Version Linux", "Le jeu a sa propre version Linux.", "#33dd88"),
+    "pending": ("Pas assez d'avis", "Trop peu de joueurs l'ont essayé.", "#c8c8d8"),
+}
+ANTITRICHE = {
+    "Supported": ("L'anti-triche accepte Linux", "#33dd88"),
+    "Running": ("Marche (anti-triche toléré)", "#ffd24a"),
+    "Planned": ("Prévu, pas encore", "#d08a4a"),
+    "Broken": ("Le jeu en ligne ne marche pas (anti-triche)", "#ff5566"),
+    "Denied": ("Refusé par l'éditeur (anti-triche)", "#ff5566"),
+}
+
+
+def lire(url, delai=15):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=delai) as r:
+        return json.loads(r.read().decode())
+
+
+def simplifier(t):
+    return "".join(c for c in t.lower() if c.isalnum())
+
+
+class Recherche(QThread):
+    fini = pyqtSignal(list, str)
+
+    def __init__(self, terme):
+        super().__init__()
+        self.terme = terme
+
+    def run(self):
+        try:
+            q = urllib.parse.quote(self.terme)
+            d = lire(f"https://store.steampowered.com/api/storesearch/?term={q}&cc=CA&l=french")
+            jeux = [(i["name"], i["id"]) for i in d.get("items", []) if i.get("type") == "app"][:8]
+            self.fini.emit(jeux, "")
+        except Exception:
+            self.fini.emit([], "Pas de réponse de Steam. Vérifie ta connexion Internet.")
+
+
+class Verdict(QThread):
+    fini = pyqtSignal(str)
+
+    def __init__(self, nom, appid):
+        super().__init__()
+        self.nom, self.appid = nom, appid
+
+    def run(self):
+        lignes = [f"<h2>{self.nom}</h2>"]
+        try:
+            p = lire(f"https://www.protondb.com/api/v1/reports/summaries/{self.appid}.json")
+            tier = p.get("tier") or p.get("bestReportedTier") or "pending"
+            titre, texte, coul = NIVEAUX.get(tier, NIVEAUX["pending"])
+            lignes.append(f"<p><b style='color:{coul};font-size:18pt'>{titre}</b><br>{texte}"
+                          f"<br><span style='color:#a99ccc'>D'après {p.get('total', '?')} avis de joueurs (ProtonDB).</span></p>")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                lignes.append("<p><b style='font-size:18pt'>Aucun avis</b><br>Personne n'a encore noté ce jeu sur Linux.</p>")
+            else:
+                lignes.append("<p>ProtonDB ne répond pas pour l'instant.</p>")
+        except Exception:
+            lignes.append("<p>ProtonDB ne répond pas. Vérifie ta connexion Internet.</p>")
+        try:
+            liste = lire(ANTITRICHE_URL, 30)
+            s = simplifier(self.nom)
+            trouve = next((g for g in liste if simplifier(g.get("name", "")) == s), None)
+            if trouve and trouve.get("anticheats"):
+                txt, coul = ANTITRICHE.get(trouve.get("status"), (trouve.get("status", "?"), "#c8c8d8"))
+                ac = ", ".join(trouve["anticheats"])
+                lignes.append(f"<p><b>Jeu en ligne :</b> <b style='color:{coul}'>{txt}</b><br>"
+                              f"<span style='color:#a99ccc'>Anti-triche : {ac} (AreWeAntiCheatYet).</span></p>")
+                if trouve.get("status") in ("Broken", "Denied"):
+                    lignes.append("<p style='color:#ff5566'><b>Attention :</b> le mode solo peut marcher, "
+                                  "mais le multijoueur en ligne risque d'être bloqué. À éviter si c'est pour jouer en ligne.</p>")
+            else:
+                lignes.append("<p><b>Jeu en ligne :</b> pas d'anti-triche connu qui bloque Linux.</p>")
+        except Exception:
+            lignes.append("<p>Liste des anti-triches pas disponible pour l'instant.</p>")
+        lignes.append("<p style='color:#7f74a8'>Ce sont des avis de la communauté, pas une garantie. "
+                      "Steam rembourse un jeu joué moins de 2 h et acheté il y a moins de 14 jours.</p>")
+        self.fini.emit("".join(lignes))
+
+
+class Fenetre(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(f"Ça roule-tu sur {NOM} ?")
+        self.resize(720, 620)
+        self.setStyleSheet("""
+            QWidget { background:#120b22; color:#ece6ff; font-size:11pt; }
+            QLineEdit { background:#1d1236; border:2px solid #5a1fd1; border-radius:8px; padding:8px; }
+            QPushButton { background:#5a1fd1; border:none; border-radius:8px; padding:9px 18px; font-weight:bold; }
+            QPushButton:hover { background:#7a3cf0; }
+            QListWidget { background:#1a1030; border:1px solid #2e1d55; border-radius:8px; }
+            QListWidget::item:selected { background:#5a1fd1; }
+            QLabel { background:transparent; }
+        """)
+        v = QVBoxLayout(self)
+        titre = QLabel(f"<h1 style='color:#af5fff'>Ça roule-tu sur {NOM} ?</h1>"
+                       "Tape le nom d'un jeu Steam avant de l'acheter.")
+        v.addWidget(titre)
+        h = QHBoxLayout()
+        self.champ = QLineEdit(placeholderText="ex. : Elden Ring, Cyberpunk 2077, Fortnite...")
+        self.champ.returnPressed.connect(self.chercher)
+        b = QPushButton("Vérifier")
+        b.clicked.connect(self.chercher)
+        h.addWidget(self.champ)
+        h.addWidget(b)
+        v.addLayout(h)
+        self.liste = QListWidget()
+        self.liste.setMaximumHeight(170)
+        self.liste.itemClicked.connect(self.choisir)
+        v.addWidget(self.liste)
+        self.resultat = QLabel("")
+        self.resultat.setWordWrap(True)
+        self.resultat.setTextFormat(Qt.TextFormat.RichText)
+        self.resultat.setAlignment(Qt.AlignmentFlag.AlignTop)
+        v.addWidget(self.resultat, 1)
+        self.fils = []
+        if len(sys.argv) > 1:
+            self.champ.setText(" ".join(sys.argv[1:]))
+            self.chercher()
+
+    def lancer(self, t):
+        self.fils.append(t)
+        t.start()
+
+    def chercher(self):
+        terme = self.champ.text().strip()
+        if not terme:
+            return
+        self.liste.clear()
+        self.resultat.setText("Recherche...")
+        t = Recherche(terme)
+        t.fini.connect(self.trouves)
+        self.lancer(t)
+
+    def trouves(self, jeux, erreur):
+        if erreur or not jeux:
+            self.resultat.setText(erreur or "Aucun jeu Steam trouvé avec ce nom.")
+            return
+        for nom, appid in jeux:
+            it = QListWidgetItem(nom)
+            it.setData(Qt.ItemDataRole.UserRole, appid)
+            self.liste.addItem(it)
+        self.resultat.setText("Clique sur le bon jeu.")
+        if len(jeux) == 1:
+            self.choisir(self.liste.item(0))
+
+    def choisir(self, it):
+        self.resultat.setText("Vérification...")
+        t = Verdict(it.text(), it.data(Qt.ItemDataRole.UserRole))
+        t.fini.connect(self.resultat.setText)
+        self.lancer(t)
+
+
+app = QApplication(sys.argv)
+f = Fenetre()
+f.show()
+sys.exit(app.exec())

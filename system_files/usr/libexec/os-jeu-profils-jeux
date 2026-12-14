@@ -1,0 +1,162 @@
+#!/usr/bin/python3
+"""Profils par jeu : quand un jeu Steam démarre, GearOS applique ses réglages, puis remet tout à la fin.
+  os-jeu-profils-jeux            fenêtre : choisir les réglages de chaque jeu installé
+  os-jeu-profils-jeux --veille   tourne en arrière-plan (lancé à chaque session)
+Réglages possibles par jeu :
+  - Mode partie automatique (performances au maximum pendant le jeu)
+  - Couleur des lumières RGB pendant le jeu (marques prises en charge par OpenRGB)
+Les ventilateurs suivent la puissance demandée : GearOS ne les pilote pas directement (ça dépend du matériel).
+"""
+import glob, json, os, re, subprocess, sys, time
+
+ID = "@OS_ID@"
+NOM = "@OS_NAME@"
+FICHIER = os.path.expanduser(f"~/.config/{ID}/profils-jeux.json")
+COULEURS = [("Aucun changement", ""), ("Violet GearOS", "7A2CFF"), ("Rouge", "FF1A1A"), ("Bleu", "1A6BFF"),
+            ("Vert", "1AFF5A"), ("Orange", "FF7A00"), ("Blanc", "FFFFFF"), ("Éteint", "000000")]
+
+
+def lire():
+    try:
+        return json.load(open(FICHIER))
+    except Exception:
+        return {}
+
+
+def ecrire(d):
+    os.makedirs(os.path.dirname(FICHIER), exist_ok=True)
+    json.dump(d, open(FICHIER, "w"), ensure_ascii=False, indent=1)
+
+
+def jeux_steam():
+    racines = [os.path.expanduser(p) for p in ("~/.local/share/Steam", "~/.steam/steam",
+                                                "~/.var/app/com.valvesoftware.Steam/.local/share/Steam")]
+    dossiers = set()
+    for r in racines:
+        dossiers.add(os.path.join(r, "steamapps"))
+        try:
+            txt = open(os.path.join(r, "steamapps", "libraryfolders.vdf"), errors="ignore").read()
+            dossiers.update(os.path.join(p, "steamapps") for p in re.findall(r'"path"\s+"([^"]+)"', txt))
+        except OSError:
+            pass
+    jeux = {}
+    for d in dossiers:
+        for m in glob.glob(os.path.join(d, "appmanifest_*.acf")):
+            t = open(m, errors="ignore").read()
+            a, n = re.search(r'"appid"\s+"(\d+)"', t), re.search(r'"name"\s+"([^"]+)"', t)
+            if a and n and not re.search(r"Proton|Steamworks|Steam Linux Runtime", n.group(1)):
+                jeux[a.group(1)] = n.group(1)
+    return dict(sorted(jeux.items(), key=lambda x: x[1].lower()))
+
+
+def jeu_en_cours():
+    try:
+        sortie = subprocess.run(["pgrep", "-af", "SteamLaunch AppId="], capture_output=True, text=True).stdout
+    except OSError:
+        return None
+    m = re.search(r"AppId=(\d+)", sortie)
+    return m.group(1) if m else None
+
+
+def veille():
+    actuel, partie_par_nous = None, False
+    while True:
+        appid = jeu_en_cours()
+        if appid != actuel:
+            if actuel:  # fin du jeu : on remet tout
+                if partie_par_nous:
+                    subprocess.run(["/usr/libexec/os-jeu-mode-partie"])
+                    partie_par_nous = False
+                if lire().get(actuel, {}).get("rgb"):
+                    retour = "" if os.path.exists(os.path.expanduser(f"~/.local/state/{ID}/rgb-desactive")) else "7A2CFF"
+                    if retour:
+                        subprocess.Popen(["/usr/libexec/os-jeu-rgb", "couleur", retour])
+            if appid:
+                p = lire().get(appid, {})
+                if p.get("partie"):
+                    etat = subprocess.run(["/usr/libexec/os-jeu-mode-partie", "--etat"], capture_output=True, text=True).stdout.strip()
+                    if etat == "inactif":
+                        subprocess.run(["/usr/libexec/os-jeu-mode-partie"])
+                        partie_par_nous = True
+                if p.get("rgb"):
+                    subprocess.Popen(["/usr/libexec/os-jeu-rgb", "couleur", p["rgb"]])
+            actuel = appid
+        time.sleep(3)
+
+
+def fenetre():
+    from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QLabel, QTableWidget, QCheckBox,
+                                 QComboBox, QHeaderView, QPushButton, QHBoxLayout)
+    app = QApplication(sys.argv)
+    w = QWidget()
+    w.setWindowTitle("Profils par jeu")
+    w.resize(760, 560)
+    w.setStyleSheet("""
+        QWidget { background:#120b22; color:#ece6ff; font-size:11pt; }
+        QTableWidget { background:#1a1030; gridline-color:#2e1d55; border:1px solid #2e1d55; border-radius:8px; }
+        QHeaderView::section { background:#24164a; color:#af5fff; border:none; padding:6px; font-weight:bold; }
+        QComboBox { background:#1d1236; border:1px solid #5a1fd1; border-radius:6px; padding:4px; }
+        QPushButton { background:#5a1fd1; border:none; border-radius:8px; padding:9px 18px; font-weight:bold; }
+        QLabel, QCheckBox { background:transparent; }
+        QCheckBox { padding-left:60px; }
+        QCheckBox::indicator { width:20px; height:20px; border:2px solid #af5fff; border-radius:4px; background:#1d1236; }
+        QCheckBox::indicator:checked { background:#7a3cf0; }
+    """)
+    v = QVBoxLayout(w)
+    v.addWidget(QLabel("<h2 style='color:#af5fff'>Profils par jeu</h2>Quand un de ces jeux démarre, "
+                       f"{NOM} applique ses réglages, puis remet tout quand tu le quittes."))
+    jeux = jeux_steam()
+    prof = lire()
+    t = QTableWidget(len(jeux), 3)
+    t.setHorizontalHeaderLabels(["Jeu", "Mode partie auto", "Lumières RGB"])
+    t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    t.setColumnWidth(1, 180)
+    t.setColumnWidth(2, 200)
+    t.verticalHeader().setDefaultSectionSize(40)
+    t.verticalHeader().setVisible(False)
+    widgets = {}
+    for i, (appid, nom) in enumerate(jeux.items()):
+        from PyQt6.QtWidgets import QTableWidgetItem
+        t.setItem(i, 0, QTableWidgetItem(nom))
+        c = QCheckBox()
+        c.setChecked(bool(prof.get(appid, {}).get("partie")))
+        t.setCellWidget(i, 1, c)
+        cb = QComboBox()
+        for n, code in COULEURS:
+            cb.addItem(n, code)
+        idx = next((k for k, (_, code) in enumerate(COULEURS) if code == prof.get(appid, {}).get("rgb", "")), 0)
+        cb.setCurrentIndex(idx)
+        t.setCellWidget(i, 2, cb)
+        widgets[appid] = (c, cb)
+    if not jeux:
+        v.addWidget(QLabel("Aucun jeu Steam installé pour l'instant. Installe un jeu, puis reviens ici."))
+    v.addWidget(t, 1)
+    note = QLabel("<span style='color:#a99ccc'>Les ventilateurs suivent la puissance demandée : "
+                       f"{NOM} ne les pilote pas directement. Les lumières marchent avec les marques "
+                       "prises en charge par OpenRGB.</span>")
+    note.setWordWrap(True)
+    v.addWidget(note)
+    h = QHBoxLayout()
+    h.addStretch(1)
+    b = QPushButton("Enregistrer")
+    def enregistrer():
+        d = {}
+        for appid, (c, cb) in widgets.items():
+            r = {}
+            if c.isChecked():
+                r["partie"] = True
+            if cb.currentData():
+                r["rgb"] = cb.currentData()
+            if r:
+                d[appid] = r
+        ecrire(d)
+        b.setText("Enregistré")
+    b.clicked.connect(enregistrer)
+    h.addWidget(b)
+    v.addLayout(h)
+    w.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    veille() if "--veille" in sys.argv else fenetre()

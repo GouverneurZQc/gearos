@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Récupérer mes fichiers de Windows
+Comment=Copie tes photos, documents, musique, vidéos et favoris de Windows (Windows n'est pas modifié)
+Exec=/usr/libexec/os-jeu-bienvenue-windows --menu
+Icon=os-jeu-documents
+Categories=System;Utility;
+Keywords=windows;fichiers;photos;documents;migration;copier;favoris;

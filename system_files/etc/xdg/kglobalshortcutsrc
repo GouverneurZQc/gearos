@@ -1,0 +1,11 @@
+# Raccourcis par défaut de GearOS (chaque personne peut les changer dans Configuration → Raccourcis)
+# Ctrl+Alt+Suppr et Ctrl+Maj+Échap : Gestionnaire des tâches, comme sur Windows
+[ksmserver]
+Log Out=none,Ctrl+Alt+Del,Se déconnecter
+
+[services][org.kde.plasma-systemmonitor.desktop]
+_launch=Ctrl+Alt+Del\tCtrl+Shift+Esc
+
+# Ctrl+Alt+Échap : notre « Fin de tâche forcée » (ferme aussi un jeu figé en plein écran)
+[kwin]
+Kill Window=none,Ctrl+Alt+Esc,Tuer une fenêtre

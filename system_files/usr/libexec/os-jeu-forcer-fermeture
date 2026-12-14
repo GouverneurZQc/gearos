@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# Fin de tâche forcée (Ctrl+Alt+Échap) : ferme de force ce qui est figé.
+#  - Un jeu tourne (Steam, Heroic, Lutris, programme Windows) : il est fermé de force, même en plein écran.
+#  - Sinon : le curseur devient une croix; clique sur la fenêtre figée pour la fermer (Échap pour annuler).
+set -u
+NOM="@OS_NAME@"
+avis() { notify-send -a "$NOM" -i os-jeu-taches "$1" "$2" 2>/dev/null || true; }
+qd() { (command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus) 2>/dev/null | head -n1; }
+
+# Processus de jeux : Proton/Wine, lanceurs Steam, Heroic (legendary/gogdl/nile), Lutris
+JEUX=$(pgrep -f 'SteamLaunch AppId=[0-9]|wine64-preloader|wine-preloader|\.exe( |$)|legendary launch|gogdl launch|nile launch|lutris-wrapper' 2>/dev/null)
+if [[ -n "$JEUX" ]]; then
+    noms=$(ps -o comm= -p $(echo $JEUX) 2>/dev/null | sort -u | head -n 3 | paste -sd ', ')
+    # 1. demander poliment, 2. forcer après 3 secondes
+    kill -TERM $JEUX 2>/dev/null
+    sleep 3
+    kill -KILL $(pgrep -f 'SteamLaunch AppId=[0-9]|wine64-preloader|wine-preloader|\.exe( |$)|legendary launch|gogdl launch|nile launch|lutris-wrapper') 2>/dev/null
+    # wineserver nettoie ce qui reste d'un programme Windows
+    pkill -KILL -x wineserver 2>/dev/null
+    avis "Jeu fermé de force" "${noms:-Le jeu} a été fermé. Ta progression non sauvegardée est perdue."
+    exit 0
+fi
+
+# Pas de jeu : choisir la fenêtre à la souris (outil de KWin)
+Q=$(qd)
+if [[ -n "$Q" ]] && "$Q" org.kde.KWin /KWin org.kde.KWin.killWindow 2>/dev/null; then
+    avis "Fin de tâche" "Clique sur la fenêtre figée pour la fermer (Échap pour annuler)."
+else
+    dbus-send --session --dest=org.kde.KWin --type=method_call /KWin org.kde.KWin.killWindow 2>/dev/null \
+        && avis "Fin de tâche" "Clique sur la fenêtre figée pour la fermer (Échap pour annuler)." \
+        || plasma-systemmonitor &
+fi

@@ -1,0 +1,68 @@
+#!/usr/bin/bash
+# Mode vieux PC : moins d'effets visuels et moins de travail en arrière-plan sur les PC modestes.
+#   os-jeu-vieux-pc --auto     1re session : active tout seul si le PC est modeste (une seule fois)
+#   os-jeu-vieux-pc            menu : active ou désactive (au choix)
+#   os-jeu-vieux-pc on|off
+set -u
+NOM="@OS_NAME@"
+ID="@OS_ID@"
+ETAT="${HOME}/.local/state/${ID}"
+mkdir -p "$ETAT"
+
+ram_go=$(awk '/MemTotal/ { printf "%d", ($2 / 1048576) + 0.5 }' /proc/meminfo)
+coeurs=$(nproc)
+modeste() { (( ram_go <= 6 || coeurs <= 2 )); }
+actif() { [[ -e "$ETAT/vieux-pc" ]]; }
+kw() { kwriteconfig6 "$@" 2>/dev/null || kwriteconfig5 "$@" 2>/dev/null; }
+recharger() {
+    qdbus6 org.kde.KWin /KWin reconfigure 2>/dev/null || qdbus org.kde.KWin /KWin reconfigure 2>/dev/null \
+        || dbus-send --session --dest=org.kde.KWin --type=method_call /KWin org.kde.KWin.reconfigure 2>/dev/null
+}
+
+activer() {
+    kw --file kdeglobals --group KDE --key AnimationDurationFactor 0
+    for e in blur contrast slidingpopups wobblywindows magiclamp overview kwin4_effect_translucency translucency; do
+        kw --file kwinrc --group Plugins --key "${e}Enabled" false
+    done
+    kw --file kwinrc --group Compositing --key LatencyPolicy ExtremelyLow
+    kw --file plasmarc --group PlasmaToolTips --key Delay -1
+    balooctl6 suspend >/dev/null 2>&1; balooctl6 disable >/dev/null 2>&1
+    touch "$ETAT/vieux-pc"
+    recharger
+}
+desactiver() {
+    kw --file kdeglobals --group KDE --key AnimationDurationFactor --delete
+    for e in blur contrast slidingpopups translucency; do
+        kw --file kwinrc --group Plugins --key "${e}Enabled" --delete
+    done
+    kw --file kwinrc --group Compositing --key LatencyPolicy --delete
+    kw --file plasmarc --group PlasmaToolTips --key Delay --delete
+    balooctl6 enable >/dev/null 2>&1
+    rm -f "$ETAT/vieux-pc"
+    recharger
+}
+
+case "${1:-}" in
+--auto)
+    [[ -e "$ETAT/vieux-pc-vu" ]] && exit 0
+    touch "$ETAT/vieux-pc-vu"
+    if modeste && ! actif; then
+        activer
+        notify-send -a "$NOM" -i os-jeu-monpc "Mode vieux PC activé" \
+            "Ton PC a ${ram_go} Go de mémoire et ${coeurs} cœurs : ${NOM} a coupé les effets visuels et l'indexation pour garder la puissance pour tes jeux. Menu → « Mode vieux PC » pour changer."
+    fi ;;
+on) activer ;;
+off) desactiver ;;
+*)
+    if actif; then
+        kdialog --title "Mode vieux PC" --yes-label "Désactiver" --no-label "Garder" --yesno \
+            "Le mode vieux PC est activé : pas d'animations, pas de transparence, pas d'indexation des fichiers.\n\nTon PC : ${ram_go} Go de mémoire, ${coeurs} cœurs." && desactiver \
+            && kdialog --title "Mode vieux PC" --passivepopup "Effets visuels remis." 4
+    else
+        conseil="Ton PC a assez de puissance : ce n'est pas nécessaire, mais ça libère un peu de mémoire."
+        modeste && conseil="Conseillé pour ton PC."
+        kdialog --title "Mode vieux PC" --yes-label "Activer" --no-label "Annuler" --yesno \
+            "Couper les animations, la transparence et l'indexation des fichiers pour garder plus de puissance pour les jeux ?\n\nTon PC : ${ram_go} Go de mémoire, ${coeurs} cœurs. ${conseil}" && activer \
+            && kdialog --title "Mode vieux PC" --passivepopup "Mode vieux PC activé." 4
+    fi ;;
+esac

@@ -22,6 +22,7 @@ CONTEXTE="Je suis sur GearOS, un système de jeu gratuit basé sur Linux. Détai
 Le système est en lecture seule et se met à jour tout seul (bootc / rpm-ostree), avec retour à la version précédente au démarrage. \
 Les applis s'installent avec le « Magasin GearOS » (Bazaar, Flathub) ou flatpak; les programmes Windows avec « Programmes Windows » (Bottles); \
 les jeux avec Steam (Proton) et Heroic (Epic, GOG); les commandes « ujust » sont disponibles. \
+Raccourcis GearOS : Ctrl+Alt+Suppr ou Ctrl+Maj+Échap = Gestionnaire des tâches; Ctrl+Alt+Échap = fin de tâche forcée (ferme un jeu ou une fenêtre figée); Ctrl+Alt+Maj+Échap = relancer le bureau s'il gèle; Maj+F12 = infos en jeu (FPS, températures); Ctrl+Alt+F9 = mot de passe oublié (clé de récupération). \
 Réponds en français simple, étape par étape, pour quelqu'un qui vient de Windows. Évite dnf install sauf en dernier recours."
 
 if [[ -n "${DIAG}" ]]; then

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Mode vieux PC
+Comment=Moins d'effets visuels et moins de travail en arrière-plan, pour les PC modestes
+Exec=/usr/libexec/os-jeu-vieux-pc
+Icon=os-jeu-monpc
+Categories=Settings;System;
+Keywords=lent;vieux;performance;animations;effets;léger;

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ça roule-tu sur GearOS ?
+Comment=Avant d'acheter un jeu, voir s'il marche (avis des joueurs et anti-triche)
+Exec=/usr/libexec/os-jeu-compatible
+Icon=os-jeu-partie
+Categories=Game;Utility;
+Keywords=jeu;compatible;protondb;anti-triche;anticheat;acheter;marche;

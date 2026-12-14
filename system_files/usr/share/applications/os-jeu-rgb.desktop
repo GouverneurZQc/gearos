@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lumières RGB violettes
+Comment=Tes lumières RGB aux couleurs GearOS (marques prises en charge par OpenRGB)
+Exec=/usr/libexec/os-jeu-rgb
+Icon=os-jeu-partie
+Categories=Settings;HardwareSettings;
+Keywords=rgb;lumières;led;couleur;violet;openrgb;
