@@ -10,3 +10,8 @@ Terminal=false
 Categories=System;Utility;Documentation;
 Keywords=aide;help;question;IA;AI;support;problème;comment;
 StartupNotify=true
+Actions=lag;
+
+[Desktop Action lag]
+Name=Pourquoi ça lag ?
+Exec=/usr/libexec/os-jeu-aide --lag

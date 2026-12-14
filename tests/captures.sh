@@ -102,6 +102,9 @@ touche alt-f4; sleep 3
 lance "/usr/libexec/os-jeu-monpc --lancer-test" 45 "25-mon-pc-test-en-cours"
 sleep 120; snap "25-mon-pc-resultat"
 touche alt-f4; sleep 3
+# Mode partie : activé puis désactivé (avis à l'écran)
+lance "mode partie" 3 "26-mode-partie-active"
+lance "mode partie" 3 "26-mode-partie-desactive"
 # Revenir en arrière (aucune version précédente sur une installation neuve)
 lance "revenir" 6 "21-revenir-en-arriere"
 touche ret; sleep 3

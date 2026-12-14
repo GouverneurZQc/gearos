@@ -1,0 +1,205 @@
+#!/usr/bin/python3
+"""« Pourquoi ça lag ? » : regarde l'état du PC en direct et explique en mots simples ce qui ralentit.
+
+  os-jeu-diagnostic           affiche le résumé (texte)
+  os-jeu-diagnostic --json    données brutes
+Rien n'est envoyé nulle part par ce script.
+"""
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+
+def lire(c, d=""):
+    try:
+        with open(c) as f:
+            return f.read().strip()
+    except OSError:
+        return d
+
+
+def cmd(*a, delai=8):
+    try:
+        return subprocess.run(list(a), capture_output=True, text=True, timeout=delai).stdout
+    except Exception:
+        return ""
+
+
+def temp_hwmon(noms):
+    meilleur = None
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        if lire(h + "/name") in noms:
+            for t in glob.glob(h + "/temp*_input"):
+                try:
+                    v = int(lire(t, "0")) / 1000
+                except ValueError:
+                    continue
+                if 0 < v < 130:
+                    meilleur = max(meilleur or 0, v)
+    return meilleur
+
+
+def utilisation_cpu():
+    def lecture():
+        p = [int(x) for x in lire("/proc/stat").splitlines()[0].split()[1:]]
+        return sum(p), p[3] + p[4]
+    t1, i1 = lecture(); time.sleep(1); t2, i2 = lecture()
+    return round(100 * (1 - (i2 - i1) / max(1, t2 - t1)))
+
+
+def frequence():
+    cur, mx = [], []
+    for c in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq"):
+        try:
+            cur.append(int(lire(c + "/scaling_cur_freq", "0")))
+            mx.append(int(lire(c + "/cpuinfo_max_freq", "0")))
+        except ValueError:
+            pass
+    if not cur or not max(mx):
+        return None
+    return round(100 * max(cur) / max(mx))
+
+
+def gpu():
+    g = {}
+    out = cmd("nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,clocks_throttle_reasons.active",
+              "--format=csv,noheader,nounits")
+    if out.strip():
+        v = [x.strip() for x in out.splitlines()[0].split(",")]
+        try:
+            g = {"nom": v[0], "temp": float(v[1]), "util": float(v[2]), "vram_util": float(v[3]), "vram_tot": float(v[4])}
+        except (ValueError, IndexError):
+            pass
+        return g
+    for d in glob.glob("/sys/class/drm/card[0-9]/device"):
+        if lire(d + "/vendor") != "0x1002":
+            continue
+        try:
+            g = {"nom": "AMD", "util": float(lire(d + "/gpu_busy_percent", "0")),
+                 "vram_util": int(lire(d + "/mem_info_vram_used", "0")) / 2 ** 20,
+                 "vram_tot": int(lire(d + "/mem_info_vram_total", "0")) / 2 ** 20}
+        except ValueError:
+            continue
+        t = temp_hwmon({"amdgpu"})
+        if t:
+            g["temp"] = t
+        if g.get("vram_tot", 0) > 1024:   # carte dédiée trouvée
+            break
+    return g
+
+
+def memoire():
+    m = {}
+    for l in lire("/proc/meminfo").splitlines():
+        k, _, v = l.partition(":")
+        m[k] = int(v.split()[0]) // 1024
+    tot = m.get("MemTotal", 1)
+    return {"total": tot, "dispo": m.get("MemAvailable", 0), "util": round(100 * (1 - m.get("MemAvailable", 0) / tot)),
+            "swap_util": m.get("SwapTotal", 0) - m.get("SwapFree", 0)}
+
+
+def processus():
+    lignes = cmd("ps", "-eo", "pcpu,rss,comm", "--sort=-pcpu", "--no-headers").splitlines()[:6]
+    res = []
+    for l in lignes:
+        p = l.split(None, 2)
+        if len(p) == 3:
+            res.append({"cpu": float(p[0]), "ram_mo": int(p[1]) // 1024, "nom": p[2]})
+    return res
+
+
+def batterie():
+    for s in glob.glob("/sys/class/power_supply/*"):
+        if lire(s + "/type") == "Mains":
+            return lire(s + "/online") == "1"
+    return None  # PC de bureau
+
+
+def ping():
+    out = cmd("ping", "-c", "4", "-i", "0.3", "-W", "2", "1.1.1.1", delai=10)
+    m = re.search(r"= [\d.]+/([\d.]+)/([\d.]+)/([\d.]+)", out)
+    perte = re.search(r"(\d+)% packet loss", out)
+    if not m:
+        return {"ok": False}
+    return {"ok": True, "moyen": float(m.group(1)), "max": float(m.group(2)), "gigue": float(m.group(3)),
+            "perte": int(perte.group(1)) if perte else 0}
+
+
+def disque():
+    st = os.statvfs("/var")
+    return {"libre_go": round(st.f_bavail * st.f_frsize / 1e9), "total_go": round(st.f_blocks * st.f_frsize / 1e9)}
+
+
+def collecte():
+    return {"cpu_util": utilisation_cpu(), "cpu_temp": temp_hwmon({"k10temp", "coretemp", "zenpower", "cpu_thermal"}),
+            "cpu_freq_pct": frequence(), "gpu": gpu(), "memoire": memoire(), "processus": processus(),
+            "secteur": batterie(), "reseau": ping(), "disque": disque(),
+            "mode_partie": os.path.exists("/run/os-jeu/mode-partie")}
+
+
+def constats(d):
+    c = []
+    m = d["memoire"]
+    if d["cpu_temp"] and d["cpu_temp"] >= 90:
+        c.append(f"Ton processeur chauffe beaucoup ({d['cpu_temp']:.0f} °C) : il ralentit pour se protéger. Nettoie la poussière, vérifie le ventilateur, et sur un portable joue sur une surface dure.")
+    g = d["gpu"]
+    if g.get("temp") and g["temp"] >= 85:
+        c.append(f"Ta carte graphique chauffe beaucoup ({g['temp']:.0f} °C) : elle baisse sa vitesse. Vérifie les ventilateurs et l'aération du boîtier.")
+    if m["util"] >= 90:
+        gros = ", ".join(p["nom"] for p in sorted(d["processus"], key=lambda p: -p["ram_mo"])[:2])
+        c.append(f"Ta mémoire vive est presque pleine ({m['util']} %). Ferme ce qui ne sert pas pendant le jeu (ex. : {gros}).")
+    if g.get("vram_tot") and g.get("vram_util", 0) / g["vram_tot"] >= 0.95:
+        c.append("La mémoire de ta carte graphique est pleine : baisse la qualité des textures dans le jeu.")
+    if d["cpu_util"] >= 95 and g.get("util", 100) < 70:
+        c.append("Ton processeur est à fond mais ta carte graphique attend : c'est le processeur qui limite. Baisse les réglages qui le chargent (distance d'affichage, foule, physique).")
+    if g.get("util", 0) >= 97:
+        c.append("Ta carte graphique est à fond : c'est elle qui limite. Baisse la résolution, les ombres ou active FSR/DLSS dans le jeu.")
+    gourmands = [p for p in d["processus"] if p["cpu"] >= 25 and not re.search(r"wine|proton|steam|\.exe|gamescope|Xwayland|kwin", p["nom"], re.I)]
+    if gourmands:
+        c.append("Un programme en arrière-plan utilise beaucoup de processeur : " + ", ".join(f"{p['nom']} ({p['cpu']:.0f} %)" for p in gourmands[:2]) + ".")
+    if d["secteur"] is False:
+        c.append("Ton portable est sur la batterie : il réduit sa puissance. Branche le chargeur pour jouer.")
+    if d["cpu_freq_pct"] is not None and d["cpu_freq_pct"] < 50 and d["cpu_util"] > 60:
+        c.append("Ton processeur tourne beaucoup moins vite que sa vitesse normale (économie d'énergie ou chaleur). Active le Mode partie.")
+    r = d["reseau"]
+    if not r.get("ok"):
+        c.append("Internet ne répond pas bien en ce moment : en ligne, ça va laguer. Vérifie le Wi-Fi ou le câble.")
+    else:
+        if r["moyen"] >= 80:
+            c.append(f"Ta connexion Internet est lente pour jouer ({r['moyen']:.0f} ms de délai). Branche un câble réseau si tu peux, ou arrête les téléchargements.")
+        if r["perte"] > 0 or r["gigue"] >= 30:
+            c.append(f"Ta connexion est instable (pertes : {r['perte']} %, variations de {r['gigue']:.0f} ms). Sur le Wi-Fi, rapproche-toi du routeur ou branche un câble.")
+    if d["disque"]["libre_go"] < 15:
+        c.append(f"Ton disque est presque plein ({d['disque']['libre_go']} Go libres). Désinstalle un jeu que tu ne joues plus.")
+    if not d["mode_partie"] and not c:
+        c.append("Rien d'anormal en ce moment. Lance ce diagnostic PENDANT que ça lag (laisse le jeu ouvert) pour voir ce qui se passe.")
+    return c
+
+
+def resume(d):
+    g, m, r = d["gpu"], d["memoire"], d["reseau"]
+    l = [f"Processeur : {d['cpu_util']} % utilisé" + (f", {d['cpu_temp']:.0f} °C" if d["cpu_temp"] else "")]
+    if g:
+        l.append(f"Carte graphique : {g.get('util', 0):.0f} % utilisée" + (f", {g['temp']:.0f} °C" if g.get("temp") else "")
+                 + (f", mémoire vidéo {g['vram_util'] / 1024:.1f}/{g['vram_tot'] / 1024:.1f} Go" if g.get("vram_tot") else ""))
+    l.append(f"Mémoire vive : {m['util']} % utilisée ({m['dispo'] / 1024:.1f} Go libres)")
+    l.append("Internet : " + (f"{r['moyen']:.0f} ms, pertes {r['perte']} %" if r.get("ok") else "ne répond pas"))
+    if d["secteur"] is False:
+        l.append("Sur la batterie")
+    l.append("Mode partie : " + ("actif" if d["mode_partie"] else "inactif"))
+    return "\n".join(l)
+
+
+if __name__ == "__main__":
+    d = collecte()
+    if "--json" in sys.argv:
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+    else:
+        print(resume(d))
+        print()
+        for x in constats(d):
+            print("• " + x)

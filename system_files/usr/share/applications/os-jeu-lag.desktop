@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pourquoi ça lag ?
+GenericName=Trouve ce qui ralentit ton jeu
+Comment=Regarde la température, la mémoire, la carte graphique et Internet en direct, et explique en mots simples
+Exec=/usr/libexec/os-jeu-aide --lag
+Icon=os-jeu-aide
+Categories=Game;System;
+Keywords=lag;lent;fps;saccade;ralenti;ping;chaleur;température;

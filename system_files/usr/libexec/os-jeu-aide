@@ -5,7 +5,15 @@
 set -u
 
 QUESTION=""
-if command -v kdialog >/dev/null 2>&1; then
+DIAG=""
+if [[ "${1:-}" == "--lag" ]]; then
+    # « Pourquoi ça lag ? » : diagnostic en direct, expliqué tout de suite; l'IA en option
+    RAPPORT=$(/usr/libexec/os-jeu-diagnostic 2>/dev/null)
+    kdialog --title "Pourquoi ça lag ?" --yes-label "Demander à l'IA" --no-label "Fermer" \
+        --yesno "${RAPPORT}" || exit 0
+    DIAG="${RAPPORT}"
+    QUESTION="Mon jeu lag. Voici l'état de mon PC mesuré pendant que ça lag. Qu'est-ce qui ralentit et quoi faire?"
+elif command -v kdialog >/dev/null 2>&1; then
     QUESTION=$(kdialog --title "Aide GearOS" --geometry 640x180 \
         --inputbox "Pose ta question sur GearOS (installer un jeu ou une appli, imprimante, Wi-Fi, manette, un problème...) :" "") || exit 0
 fi
@@ -16,7 +24,13 @@ Les applis s'installent avec le « Magasin GearOS » (Bazaar, Flathub) ou flatpa
 les jeux avec Steam (Proton) et Heroic (Epic, GOG); les commandes « ujust » sont disponibles. \
 Réponds en français simple, étape par étape, pour quelqu'un qui vient de Windows. Évite dnf install sauf en dernier recours."
 
-if [[ -n "${QUESTION// }" ]]; then
+if [[ -n "${DIAG}" ]]; then
+    TEXTE="${CONTEXTE}
+
+${QUESTION}
+
+${DIAG}"
+elif [[ -n "${QUESTION// }" ]]; then
     TEXTE="${CONTEXTE}
 
 Ma question : ${QUESTION}"

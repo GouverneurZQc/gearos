@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mode partie
+GenericName=Met le PC à fond pour jouer
+Comment=Performance au maximum, notifications coupées, mises à jour en attente. Reclique pour revenir à la normale.
+Exec=/usr/libexec/os-jeu-mode-partie
+Icon=os-jeu-partie
+Categories=Game;
+Keywords=jeu;partie;performance;gaming;game mode;notifications;
+StartupNotify=false

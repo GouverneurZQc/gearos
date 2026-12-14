@@ -158,7 +158,7 @@ MIME
 
 # ---------- 5b. Panneau et favoris du menu : seulement tes applis ----------
 # Ordre : Poste de travail, Chrome, Steam, Heroic, Discord, Assistants IA, Magasin
-EPINGLES=(os-jeu-poste.desktop com.google.Chrome.desktop steam.desktop com.heroicgameslauncher.hgl.desktop
+EPINGLES=(os-jeu-poste.desktop com.google.Chrome.desktop steam.desktop com.heroicgameslauncher.hgl.desktop os-jeu-mode-partie.desktop
           com.discordapp.Discord.desktop os-jeu-ia.desktop)
 if [[ -n "${MAGASIN}" ]]; then EPINGLES+=("${MAGASIN}"); fi
 EPINGLES_CSV=$(IFS=,; echo "${EPINGLES[*]}")

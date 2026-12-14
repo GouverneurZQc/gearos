@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# Partie « système » du mode partie (lancée par os-jeu-mode-partie.service, en root).
+#   on  : profil performance, drapeau qui met les mises à jour en attente
+#   off : retour au profil d'avant
+set -u
+D=/run/os-jeu
+mkdir -p "$D"
+case "${1:-}" in
+on)
+    if command -v tuned-adm >/dev/null; then
+        tuned-adm active 2>/dev/null | sed -n 's/^Current active profile: //p' > "$D/profil-avant"
+        for p in throughput-performance latency-performance; do
+            if tuned-adm list 2>/dev/null | grep -q -- "- ${p}\b"; then tuned-adm profile "$p" && break; fi
+        done
+    fi
+    touch "$D/mode-partie"
+    ;;
+off)
+    if command -v tuned-adm >/dev/null && [[ -s "$D/profil-avant" ]]; then
+        tuned-adm profile "$(cat "$D/profil-avant")" || tuned-adm auto_profile || true
+    fi
+    rm -f "$D/mode-partie" "$D/profil-avant"
+    ;;
+*) echo "usage: $0 on|off"; exit 2 ;;
+esac
+exit 0

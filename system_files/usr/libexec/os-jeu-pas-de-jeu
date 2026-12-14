@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Répond « oui » (code 0) seulement si personne ne joue : sert à retarder les mises à jour
+# automatiques. Code 1 = on attend (jeu ouvert ou mode partie actif); la mise à jour
+# se refera au prochain passage, quand le PC sera libre.
+[[ -e /run/os-jeu/mode-partie ]] && { echo "Mode partie actif : mise à jour reportée"; exit 1; }
+if pgrep -f 'SteamLaunch AppId=[0-9]|wine64-preloader|wine-preloader|legendary launch|gogdl launch' >/dev/null 2>&1; then
+    echo "Un jeu est ouvert : mise à jour reportée"; exit 1
+fi
+exit 0

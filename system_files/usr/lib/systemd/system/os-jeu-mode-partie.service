@@ -1,0 +1,10 @@
+[Unit]
+Description=@OS_NAME@ : mode partie (performance, mises à jour en attente)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Sécurité : jamais plus de 12 h d’affilée
+RuntimeMaxSec=12h
+ExecStart=/usr/libexec/os-jeu-mode-partie-systeme on
+ExecStop=/usr/libexec/os-jeu-mode-partie-systeme off

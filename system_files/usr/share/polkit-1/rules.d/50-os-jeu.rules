@@ -1,0 +1,10 @@
+// @OS_NAME@ : le bouton « Mode partie » peut démarrer et arrêter son service sans mot de passe,
+// pour la personne assise devant le PC seulement.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "os-jeu-mode-partie.service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop") &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

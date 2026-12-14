@@ -1,0 +1,94 @@
+#!/usr/bin/python3
+"""Mode partie de @OS_NAME@ : un bouton qui met le PC à fond pour jouer.
+
+  os-jeu-mode-partie            active ou désactive (bascule)
+  os-jeu-mode-partie --etat     affiche « actif » ou « inactif »
+
+Quand il est actif :
+  - le processeur et la carte graphique passent en mode performance
+  - les notifications sont coupées (aucune bulle par-dessus le jeu)
+  - l'indexation des fichiers et les mises à jour automatiques attendent
+Tout revient comme avant quand on le désactive (ou à la fermeture de session).
+"""
+import os
+import signal
+import subprocess
+import sys
+
+NOM = "@OS_NAME@"
+PID = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "os-jeu-mode-partie.pid")
+
+
+def actif():
+    try:
+        pid = int(open(PID).read())
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError):
+        return 0
+
+
+def avis(titre, texte):
+    subprocess.run(["notify-send", "-a", NOM, "-i", "os-jeu-partie", "-t", "4000", titre, texte],
+                   stderr=subprocess.DEVNULL, check=False)
+
+
+def lance(*cmd):
+    subprocess.run(list(cmd), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def demon():
+    """Tourne tant que le mode partie est actif; défait tout en sortant."""
+    from PyQt6.QtCore import QCoreApplication, QTimer
+    from PyQt6.QtDBus import QDBusConnection, QDBusInterface
+    app = QCoreApplication(sys.argv)
+    with open(PID, "w") as f:
+        f.write(str(os.getpid()))
+    lance("systemctl", "start", "os-jeu-mode-partie.service")   # performance + mises à jour en attente
+    lance("balooctl6", "suspend")                                  # indexation des fichiers en pause
+    avis("Mode partie activé", "PC à fond, notifications coupées, mises à jour en attente. Reclique pour le désactiver.")
+    notif = QDBusInterface("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                           "org.freedesktop.Notifications", QDBusConnection.sessionBus())
+    temoin = None
+    rep = notif.call("Inhibit", "os-jeu-mode-partie", "Mode partie", {})
+    if rep.arguments():
+        temoin = rep.arguments()[0]
+
+    def fin(*_):
+        if temoin is not None:
+            notif.call("UnInhibit", temoin)
+        lance("balooctl6", "resume")
+        lance("systemctl", "stop", "os-jeu-mode-partie.service")
+        try:
+            os.unlink(PID)
+        except OSError:
+            pass
+        avis("Mode partie désactivé", "Ton PC revient à la normale.")
+        app.quit()
+
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, fin)
+    t = QTimer(); t.start(500); t.timeout.connect(lambda: None)   # laisse Python voir les signaux
+    app.exec()
+
+
+def main():
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    if arg == "--etat":
+        print("actif" if actif() else "inactif")
+    elif arg == "--demon":
+        demon()
+    elif arg in ("", "--basculer"):
+        pid = actif()
+        if pid:
+            os.kill(pid, signal.SIGTERM)
+        else:
+            subprocess.Popen([sys.argv[0], "--demon"], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
