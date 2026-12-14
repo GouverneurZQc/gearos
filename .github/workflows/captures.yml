@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
-      contents: read
+      contents: write   # pour publier les captures dans la branche « captures »
       packages: read
 
     steps:
@@ -117,3 +117,17 @@ jobs:
           path: captures/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Publier les captures dans la branche « captures »
+        if: always()
+        run: |
+          set -euo pipefail
+          if ! ls captures/*.png >/dev/null 2>&1; then echo "Aucune capture"; exit 0; fi
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub
+          git init -q -b captures
+          cp "${GITHUB_WORKSPACE}"/captures/* .
+          git add -A
+          git commit -q -m "Captures d'écran de GearOS (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" captures
