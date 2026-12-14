@@ -59,6 +59,11 @@ jobs:
           bash disk_config/preparer-iso.sh "${IMAGE}"
           echo "${TOKEN}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           sudo podman pull "${IMAGE}"
+          # Le fabricant de clé USB choisit les paquets de l'installateur d'après l'ID du système
+          # (/usr/lib/os-release). GearOS dit « gearos », qu'il ne connaît pas : pour la clé seulement,
+          # on lui montre « fedora ». Le PC installé repasse sur l'image GearOS normale à la 1re mise à jour.
+          printf 'FROM %s\nRUN sed -i -E "s/^ID=.*/ID=fedora/" /usr/lib/os-release && grep -E "^(ID|VERSION_ID)=" /usr/lib/os-release\n' "${IMAGE}" > Containerfile.iso
+          sudo podman build -t localhost/gearos-installateur:latest -f Containerfile.iso .
           mkdir -p output
           sudo podman run --rm --privileged --pull=newer \
             --security-opt label=type:unconfined_t \
@@ -67,7 +72,7 @@ jobs:
             -v ./output:/output \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             "${BIB_IMAGE}" \
-            build --output /output --type anaconda-iso --use-librepo=True "${IMAGE}"
+            build --output /output --type anaconda-iso --use-librepo=True localhost/gearos-installateur:latest
           sudo chown -R "$(id -u):$(id -g)" output
           ISO=$(find output -name '*.iso' | head -n1)
           ls -la "$(dirname "$ISO")"

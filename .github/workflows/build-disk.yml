@@ -83,6 +83,11 @@ jobs:
           IMAGE_NAME="${BASE_NAME,,}${{ matrix.suffix }}"
           echo "IMAGE_NAME=${IMAGE_NAME}" >> ${GITHUB_ENV}
           bash disk_config/preparer-iso.sh "${IMAGE_REGISTRY}/${IMAGE_NAME}:${DEFAULT_TAG}"
+          # Le fabricant de clé USB choisit les paquets de l'installateur d'après l'ID du système :
+          # pour la clé seulement, on lui montre « fedora » (le PC installé repasse sur GearOS à la 1re mise à jour).
+          sudo podman pull "${IMAGE_REGISTRY}/${IMAGE_NAME}:${DEFAULT_TAG}"
+          printf 'FROM %s\nRUN sed -i -E "s/^ID=.*/ID=fedora/" /usr/lib/os-release\n' "${IMAGE_REGISTRY}/${IMAGE_NAME}:${DEFAULT_TAG}" > Containerfile.iso
+          sudo podman build -t localhost/gearos-installateur:latest -f Containerfile.iso .
 
       - name: Build disk images
         id: build
@@ -90,7 +95,7 @@ jobs:
         with:
           builder-image: ${{ env.BIB_IMAGE }}
           config-file: ${{ matrix.disk-type == 'anaconda-iso' && './disk_config/iso.toml' || './disk_config/disk.toml' }}
-          image: ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}
+          image: localhost/gearos-installateur:latest
           chown: ${{ env.USER_UID }}:${{ env.USER_GID }}
           types: ${{ matrix.disk-type }}
           additional-args: --use-librepo=True

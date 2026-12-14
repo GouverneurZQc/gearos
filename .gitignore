@@ -8,3 +8,4 @@ disk_config/iso.toml
 captures/
 Containerfile.captures
 captures.toml
+Containerfile.iso
