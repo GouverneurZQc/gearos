@@ -90,6 +90,10 @@ jobs:
           sudo podman build -t localhost/gearos-installateur:latest -f Containerfile.iso .
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
+          # L'outil efface ses images puis les retélécharge : on la met dans un petit registre local
+          docker run -d --name registre -p 5000:5000 registry:2
+          for i in $(seq 1 20); do curl -fs http://localhost:5000/v2/ >/dev/null && break; sleep 1; done
+          sudo podman push --tls-verify=false localhost/gearos-installateur:latest docker://localhost:5000/gearos-installateur:latest
 
       - name: Build disk images
         id: build
@@ -97,7 +101,8 @@ jobs:
         with:
           builder-image: ${{ env.BIB_IMAGE }}
           config-file: ${{ matrix.disk-type == 'anaconda-iso' && './disk_config/iso.toml' || './disk_config/disk.toml' }}
-          image: localhost/gearos-installateur:latest
+          image: localhost:5000/gearos-installateur:latest
+          tls-verify: false
           chown: ${{ env.USER_UID }}:${{ env.USER_GID }}
           types: ${{ matrix.disk-type }}
           additional-args: --use-librepo=True
