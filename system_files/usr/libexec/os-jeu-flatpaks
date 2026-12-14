@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Installe (une seule fois par version de la liste) les applis de flatpaks.list depuis Flathub.
+set -euo pipefail
+
+LISTE="/usr/share/@OS_ID@/flatpaks.list"
+ETAT_DIR="/var/lib/@OS_ID@"
+EMPREINTE=$(sha256sum "${LISTE}" | cut -d' ' -f1)
+ETAT="${ETAT_DIR}/flatpaks-${EMPREINTE}.fait"
+
+if [[ -f "${ETAT}" ]]; then exit 0; fi
+
+flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-modify --system --enable flathub
+
+mapfile -t APPS < <(grep -Ev '^\s*(#|$)' "${LISTE}" | awk '{print $1}')
+if (( ${#APPS[@]} > 0 )); then
+    flatpak install --system --noninteractive --or-update flathub "${APPS[@]}"
+fi
+
+mkdir -p "${ETAT_DIR}"
+rm -f "${ETAT_DIR}"/flatpaks-*.fait
+touch "${ETAT}"

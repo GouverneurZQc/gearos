@@ -1,0 +1,14 @@
+Ce projet est bâti à partir de :
+
+- ublue-os/image-template (https://github.com/ublue-os/image-template)
+  Licence Apache-2.0. Containerfile, Justfile et workflows GitHub Actions adaptés.
+  Version de départ : commit 3f57ac2815cc499b3895f6d5cb4c24e1e128cebf (12 déc. 2026).
+
+- ublue-os/bazzite (https://github.com/ublue-os/bazzite)
+  Licence Apache-2.0. build_files/90-initramfs.sh est adapté de build_files/build-initramfs.sh
+  (commit 3ec98e13d1aa0d2c200751dd0c30a26cc4717a6c, 13 déc. 2026).
+  L'image de base ghcr.io/ublue-os/bazzite* est utilisée telle quelle comme point de départ.
+
+« Bazzite », « Universal Blue » et « Fedora » sont des marques de leurs propriétaires.
+Cet OS n'est ni produit, ni approuvé, ni soutenu par ces projets. Leurs noms et logos
+visibles sont remplacés à la bâtisse (voir build_files/20-branding.sh).
