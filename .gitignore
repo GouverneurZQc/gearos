@@ -9,3 +9,4 @@ captures/
 Containerfile.captures
 captures.toml
 Containerfile.iso
+__pycache__/
