@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Revenir en arrière
+GenericName=Annuler la dernière mise à jour
+Comment=Remet la version précédente de GearOS si une mise à jour a brisé quelque chose. Tes fichiers restent là.
+Exec=/usr/libexec/os-jeu-retour
+Icon=os-jeu-retour
+Terminal=false
+Categories=System;Settings;
+Keywords=retour;arrière;rollback;annuler;mise à jour;restaurer;version;réparer;
+StartupNotify=true

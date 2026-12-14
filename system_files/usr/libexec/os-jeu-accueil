@@ -20,6 +20,9 @@ for f in "/usr/share/${ID}/applications/"*.desktop; do
     fi
 done
 
+# Clé de récupération des mots de passe : montrée aux administrateurs tant qu'elle n'est pas notée
+/usr/libexec/os-jeu-cle-afficher &
+
 if [[ -f "${FAIT}" ]]; then exit 0; fi
 mkdir -p "$(dirname "${FAIT}")"
 
@@ -27,7 +30,7 @@ mkdir -p "$(dirname "${FAIT}")"
 BUREAU=$(xdg-user-dir DESKTOP 2>/dev/null || echo "${HOME}/Desktop")
 [[ "${BUREAU}" == "${HOME}" ]] && BUREAU="${HOME}/Desktop"
 mkdir -p "${BUREAU}"
-for app in os-jeu-poste os-jeu-aide; do
+for app in os-jeu-poste os-jeu-aide os-jeu-retour; do
     if [[ -f "/usr/share/applications/${app}.desktop" ]]; then
         install -m 0755 "/usr/share/applications/${app}.desktop" "${BUREAU}/${app}.desktop"
     fi

@@ -1,10 +1,26 @@
-# Modèle de config de l'ISO. @IMAGE_REF@ est remplacé par GitHub Actions pour chaque édition.
+# Config de l'ISO d'installation. @IMAGE_REF@ est remplacé par GitHub Actions pour chaque édition.
+# Au démarrage de la clé USB, un écran demande : installer à côté de Windows, ou remplacer Windows.
+# Rien n'est écrit sur le disque avant le bouton « Commencer l'installation » de l'installateur.
 [customizations.installer.kickstart]
-contents = """
-%post
-bootc switch --mutate-in-place --transport registry @IMAGE_REF@
+contents = '''
+%pre --interpreter=/usr/bin/bash --log=/tmp/gearos-choix.log
+@CHOIX_DISQUE@
 %end
-"""
+
+%include /tmp/gearos-disque.ks
+
+%post --log=/var/log/gearos-installation.log
+# Secure Boot : prépare l'ajout de la clé qui signe le noyau (écran bleu au 1er redémarrage, mot de passe : gearos)
+CLE=/etc/pki/akmods/certs/akmods-ublue.der
+if [[ -f "$CLE" ]] && command -v mokutil >/dev/null 2>&1 && [[ -d /sys/firmware/efi ]]; then
+    mokutil --timeout -1 || true
+    printf 'gearos\ngearos\n' | mokutil --import "$CLE" || true
+fi
+# Une seule clé USB pour tous les PC : l'édition qui convient à la carte graphique (NVIDIA ou non)
+REF=$(/usr/libexec/os-jeu-edition --ref 2>/dev/null)
+bootc switch --mutate-in-place --transport registry "${REF:-@IMAGE_REF@}"
+%end
+'''
 
 [customizations.installer.modules]
 enable = [
@@ -14,7 +30,8 @@ enable = [
   "org.fedoraproject.Anaconda.Modules.Security",
   "org.fedoraproject.Anaconda.Modules.Services",
   "org.fedoraproject.Anaconda.Modules.Users",
-  "org.fedoraproject.Anaconda.Modules.Timezone"
+  "org.fedoraproject.Anaconda.Modules.Timezone",
+  "org.fedoraproject.Anaconda.Modules.Localization"
 ]
 
 disable = [

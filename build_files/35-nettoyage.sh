@@ -54,7 +54,7 @@ MD
 󰋼 ProtonPlus installe les versions de Proton (ex. Proton-GE) pour les jeux qui accrochent.
 MD
     cat > "${MOTD}/tips/30-${OS_ID}.md" <<'MD'
-󰋼 Une mise à jour a brisé quelque chose ? Au démarrage, choisis l'entrée précédente dans le menu.
+󰋼 Une mise à jour a brisé quelque chose ? Ouvre « Revenir en arrière » dans le menu.
 MD
     # Le dossier suédois pointait vers les liens de Bazzite
     ln -sfn "${MOTD}/tips" "${MOTD}/tips/sv"
@@ -239,7 +239,10 @@ ls /usr/share/wallpapers /usr/share/backgrounds
 echo "=== Listes de flatpaks et démarrage ==="
 grep -rlis 'org.mozilla.firefox' /usr/share/ublue-os /usr/lib/systemd /usr/libexec /usr/share/bazzite* /etc 2>/dev/null | head -20 || true
 systemctl list-unit-files 2>/dev/null | grep -iE 'flatpak|yafti|wait-online' || true
-grep -rniE 'timeout|hidden|auto_hide' /usr/lib/bootupd/grub2-static 2>/dev/null | head -20 || true
+for g in /usr/lib/bootupd/grub2-static/*.cfg; do echo "--- $g"; grep -vE '^\s*(#|$)' "$g" | head -80; done 2>/dev/null || true
+jq -c .default /etc/containers/policy.json || true
+command -v mokutil kdialog notify-send python3 || true
+ls -la /etc/pki/akmods/certs/ 2>/dev/null || true
 echo "=== Applis visibles dans le menu ==="
 for f in "${APPS}"/*.desktop; do
     grep -q '^NoDisplay=true' "$f" && continue

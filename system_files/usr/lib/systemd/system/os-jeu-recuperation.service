@@ -1,0 +1,18 @@
+[Unit]
+Description=Écran « mot de passe oublié » (Ctrl+Alt+F9)
+After=systemd-user-sessions.service
+ConditionPathExists=/etc/@OS_ID@/cle-recuperation
+
+[Service]
+ExecStart=/usr/libexec/os-jeu-recuperation
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty9
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

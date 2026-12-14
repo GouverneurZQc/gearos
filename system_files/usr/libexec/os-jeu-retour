@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# « Revenir en arrière » : remet la version précédente du système (celle d'avant la dernière mise à jour).
+# Tes fichiers, tes jeux et tes réglages ne bougent pas; seul le système change de version.
+set -u
+NOM="GearOS"
+titre="Revenir en arrière"
+
+JSON=$(rpm-ostree status --json 2>/dev/null)
+if [[ -z "$JSON" ]]; then
+    kdialog --title "$titre" --error "Impossible de lire les versions du système."; exit 1
+fi
+date_de() { jq -r "$1 | (.timestamp // 0) | strftime(\"%Y-%m-%d à %H:%M\")" <<<"$JSON" 2>/dev/null; }
+ACTUELLE=$(date_de '.deployments[] | select(.booted)')
+PRECEDENTE=$(jq -r '[.deployments[] | select(.booted | not)] | length' <<<"$JSON")
+
+if [[ "$PRECEDENTE" == "0" ]]; then
+    kdialog --title "$titre" --msgbox "Il n'y a pas encore de version précédente.\n\nElle apparaîtra après la première mise à jour de ${NOM}."
+    exit 0
+fi
+AUTRE=$(date_de '[.deployments[] | select(.booted | not)][0]')
+
+kdialog --title "$titre" --warningcontinuecancel \
+"Ta version actuelle : ${ACTUELLE}\nVersion précédente : ${AUTRE}\n\nRevenir à la version précédente au prochain démarrage?\nTes fichiers, tes jeux et tes réglages ne changent pas.\n\nLe mot de passe administrateur te sera demandé." \
+    --continue-label "Revenir en arrière" || exit 0
+
+if ! pkexec rpm-ostree rollback; then
+    kdialog --title "$titre" --error "Le retour en arrière n'a pas fonctionné (mot de passe refusé ou annulé)."; exit 1
+fi
+if kdialog --title "$titre" --yesno "C'est prêt. Redémarrer maintenant pour revenir à la version du ${AUTRE}?" \
+    --yes-label "Redémarrer" --no-label "Plus tard"; then
+    systemctl reboot
+fi

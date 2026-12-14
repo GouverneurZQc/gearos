@@ -80,7 +80,7 @@ touche ctrl-q; sleep 3
 # Terminal : sécurité, temps de démarrage, applis installées
 touche ctrl-alt-t; sleep 8; snap "14-terminal"
 ecrire "fastfetch"; touche ret; sleep 5; snap "15-fastfetch"
-ecrire "clear; getenforce; systemctl is-active firewalld; systemd-analyze; flatpak list --app --columns=name"; touche ret; sleep 8
+ecrire "clear; getenforce; systemctl is-active firewalld; systemd-analyze; /usr/libexec/os-jeu-edition --voir; jq -c .default /etc/containers/policy.json; flatpak list --app --columns=name"; touche ret; sleep 8
 snap "16-securite-demarrage"
 ecrire "exit"; touche ret; sleep 3
 # À propos de ce système
@@ -94,9 +94,17 @@ touche ctrl-w; sleep 3
 # Assistants IA
 lance "assistants" 30 "20-assistants-ia"
 touche ctrl-w; sleep 2; touche ctrl-w; sleep 2; touche ctrl-w; sleep 3
+# Revenir en arrière (aucune version précédente sur une installation neuve)
+lance "revenir" 6 "21-revenir-en-arriere"
+touche ret; sleep 3
+# Écran « mot de passe oublié » (Ctrl+Alt+F9), avec une mauvaise clé
+touche ctrl-alt-f9; sleep 4; snap "22-mot-de-passe-oublie"
+ecrire "abcd-efgh"; touche ret; sleep 3; snap "22-mot-de-passe-oublie-mauvaise-cle"
+touche ctrl-alt-f1; sleep 5; snap "22-retour-f1"
+touche ctrl-alt-f2; sleep 5; snap "22-retour-f2"
 # Le bureau plus tard (applis installées en arrière-plan)
-for n in 1 2 3 4; do sleep 60; snap "21-bureau-plus-tard-${n}"; done
-touche meta_l; sleep 4; snap "22-menu-plus-tard"
+for n in 1 2 3 4; do sleep 60; snap "23-bureau-plus-tard-${n}"; done
+touche meta_l; sleep 4; snap "24-menu-plus-tard"
 touche esc; sleep 2
 
 hmp "quit"

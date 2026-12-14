@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clé de récupération
+GenericName=Mot de passe oublié
+Comment=Fabrique une nouvelle clé pour changer un mot de passe oublié
+Exec=/usr/libexec/os-jeu-cle-afficher nouvelle
+Icon=os-jeu-cle
+Terminal=false
+Categories=System;Settings;Security;
+Keywords=clé;récupération;mot de passe;oublié;password;recovery;

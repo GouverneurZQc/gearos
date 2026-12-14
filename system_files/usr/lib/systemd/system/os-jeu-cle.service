@@ -1,0 +1,12 @@
+[Unit]
+Description=Fabrique la clé de récupération des mots de passe (premier démarrage)
+ConditionPathExists=!/etc/@OS_ID@/cle-recuperation
+Before=os-jeu-recuperation.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/os-jeu-cle generer
+ExecStartPost=/usr/bin/systemctl --no-block restart os-jeu-recuperation.service
+
+[Install]
+WantedBy=multi-user.target

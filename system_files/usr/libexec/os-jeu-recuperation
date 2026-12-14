@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# Écran « Mot de passe oublié » sur la console 9 (Ctrl+Alt+F9 à l'écran de connexion).
+# Demande la clé de récupération, puis laisse choisir un nouveau mot de passe pour un compte.
+# Tourne en administrateur, mais n'ouvre jamais de terminal : seulement ces questions.
+trap '' INT TSTP QUIT
+export TERM=linux LANG=fr_CA.UTF-8
+NOM="@OS_NAME@"
+V=$'\e[1;38;5;135m'; R=$'\e[1;31m'; G=$'\e[1m'; N=$'\e[0m'
+ESSAIS=0
+
+titre() { clear; printf '\n  %s⚙  %s%s  —  mot de passe oublié\n\n' "$V" "$NOM" "$N"; }
+
+while true; do
+    titre
+    echo "  Entre ta clé de récupération (celle notée à l'installation)."
+    echo "  Les tirets et les minuscules ne comptent pas."
+    echo "  Pour retourner à l'écran de connexion : Ctrl + Alt + F1 ou F2."
+    printf '\n  Clé : '
+    read -r CLE || { sleep 2; continue; }
+    [[ -n "${CLE// }" ]] || continue
+    if ! /usr/libexec/os-jeu-cle verifier "$CLE"; then
+        ESSAIS=$((ESSAIS + 1))
+        printf '\n  %sCette clé ne fonctionne pas.%s\n' "$R" "$N"
+        if (( ESSAIS >= 5 )); then
+            echo "  Trop d'essais : attends 5 minutes."; sleep 300; ESSAIS=0
+        else
+            sleep 5
+        fi
+        continue
+    fi
+    ESSAIS=0
+    mapfile -t COMPTES < <(awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ { print $1 }' /etc/passwd)
+    if (( ${#COMPTES[@]} == 0 )); then echo "  Aucun compte trouvé."; sleep 5; continue; fi
+    while true; do
+        titre
+        printf '  %sClé acceptée.%s Pour quel compte changer le mot de passe?\n\n' "$G" "$N"
+        for i in "${!COMPTES[@]}"; do printf '   %d) %s\n' $((i + 1)) "${COMPTES[$i]}"; done
+        printf '\n  Ton choix : '; read -r n
+        [[ "$n" =~ ^[0-9]+$ ]] && (( n >= 1 && n <= ${#COMPTES[@]} )) && break
+    done
+    COMPTE="${COMPTES[$((n - 1))]}"
+    echo
+    if passwd "$COMPTE"; then
+        faillock --user "$COMPTE" --reset 2>/dev/null || true
+        printf '\n  %sC'"'"'est fait.%s Le mot de passe de %s est changé.\n' "$G" "$N" "$COMPTE"
+        echo "  Retourne à l'écran de connexion : Ctrl + Alt + F1 ou F2."
+        echo "  Pense à fabriquer une nouvelle clé : menu → Clé de récupération."
+    else
+        printf '\n  %sLe mot de passe n'"'"'a pas été changé.%s\n' "$R" "$N"
+    fi
+    sleep 20
+done

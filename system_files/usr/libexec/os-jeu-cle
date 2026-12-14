@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+# Clé de récupération des mots de passe (comme la clé BitLocker de Windows).
+#   os-jeu-cle generer          -> nouvelle clé; seule son empreinte est gardée (/etc, lisible par root seulement)
+#   os-jeu-cle verifier <clé>   -> code de sortie 0 si la clé est bonne
+# La clé en clair est laissée aux administrateurs jusqu'à ce qu'ils confirment l'avoir notée.
+set -euo pipefail
+ID="@OS_ID@"
+EMPREINTE="/etc/${ID}/cle-recuperation"
+A_MONTRER="/var/lib/${ID}/cle/a-montrer"
+
+normaliser() { tr '[:lower:]' '[:upper:]' <<<"$1" | tr -cd 'A-Z2-9'; }
+hacher() { # <clé normalisée> <sel hex> -> empreinte hex (scrypt)
+    python3 -I -c 'import hashlib,sys; print(hashlib.scrypt(sys.argv[1].encode(), salt=bytes.fromhex(sys.argv[2]), n=2**15, r=8, p=1, maxmem=2**26, dklen=32).hex())' "$1" "$2"
+}
+
+case "${1:-}" in
+generer)
+    [[ $EUID -eq 0 ]] || { echo "À lancer en administrateur" >&2; exit 1; }
+    # 24 caractères sans 0/O ni 1/I pour éviter les confusions (≈ 120 bits)
+    CLE=$(python3 -I -c 'import secrets; a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; print("".join(secrets.choice(a) for _ in range(24)))')
+    SEL=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+    install -d -m 0700 "/etc/${ID}"
+    umask 077
+    printf 'scrypt$%s$%s\n' "$SEL" "$(hacher "$CLE" "$SEL")" > "${EMPREINTE}.tmp"
+    mv -f "${EMPREINTE}.tmp" "${EMPREINTE}"
+    install -d -m 0770 -g wheel "$(dirname "$A_MONTRER")"
+    printf '%s\n' "$(sed -E 's/(.{4})/\1-/g; s/-$//' <<<"$CLE")" > "$A_MONTRER"
+    chgrp wheel "$A_MONTRER"; chmod 0640 "$A_MONTRER"
+    ;;
+verifier)
+    [[ -f "$EMPREINTE" ]] || exit 2
+    IFS='$' read -r algo sel attendu < "$EMPREINTE"
+    [[ "$algo" == "scrypt" ]] || exit 2
+    [[ "$(hacher "$(normaliser "${2:-}")" "$sel")" == "$attendu" ]]
+    ;;
+*)
+    echo "Usage : $0 generer | verifier <clé>" >&2; exit 1 ;;
+esac

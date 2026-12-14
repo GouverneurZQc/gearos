@@ -1,0 +1,62 @@
+#!/usr/bin/bash
+# Une seule clé USB pour tous les PC : choisit l'édition de GearOS selon la carte graphique.
+#   os-jeu-edition --ref    -> affiche l'image qui convient à ce PC (sert à l'installation)
+#   os-jeu-edition --voir   -> explique ce qui est détecté
+#   os-jeu-edition --auto   -> au démarrage : si la carte graphique a changé, télécharge la bonne édition
+#                              et demande de redémarrer
+# AMD et Intel : édition de base. NVIDIA GTX 16xx, RTX et plus récentes : -nvidia-open.
+# NVIDIA GTX 750 à GTX 10xx : -nvidia (pilote 580). NVIDIA plus anciennes : édition de base (pilote libre).
+set -u
+INFO=/usr/share/ublue-os/image-info.json
+ACTUELLE=$(jq -r '."image-name" // empty' "$INFO" 2>/dev/null)
+REF_ACTUELLE=$(jq -r '."image-ref" // empty' "$INFO" 2>/dev/null)
+BASE="${ACTUELLE%%-nvidia*}"; BASE="${BASE:-@OS_ID@}"
+REGISTRE=$(sed -E 's#^[a-z-]+:(docker://)?##; s#/[^/]+$##' <<<"$REF_ACTUELLE"); REGISTRE="${REGISTRE:-ghcr.io/@IMAGE_VENDOR@}"
+
+suffixe_voulu() {
+    local d dev nv=0 ancienne=0 moderne=0
+    for d in /sys/bus/pci/devices/*; do
+        [[ "$(cat "$d/vendor" 2>/dev/null)" == "0x10de" ]] || continue
+        [[ "$(cat "$d/class" 2>/dev/null)" == 0x03* ]] || continue
+        dev=$(( $(cat "$d/device") ))
+        nv=1
+        if (( dev >= 0x1e00 )); then moderne=1      # Turing et plus récent (GTX 16xx, RTX)
+        elif (( dev >= 0x1340 )); then ancienne=1   # Maxwell et Pascal (GTX 750 à GTX 1080 Ti)
+        fi
+    done
+    if (( moderne )); then echo "-nvidia-open"
+    elif (( ancienne )); then echo "-nvidia"
+    else echo ""
+    fi
+}
+VOULUE="${BASE}$(suffixe_voulu)"
+REF_VOULUE="${REGISTRE}/${VOULUE}:latest"
+
+case "${1:---voir}" in
+--ref)  echo "$REF_VOULUE" ;;
+--voir)
+    echo "Édition installée : ${ACTUELLE:-inconnue}"
+    echo "Édition pour cette carte graphique : ${VOULUE}"
+    [[ "$ACTUELLE" == "$VOULUE" ]] && echo "C'est la bonne." || echo "Elle sera téléchargée au prochain démarrage avec Internet."
+    ;;
+--auto)
+    [[ -n "$ACTUELLE" && "$ACTUELLE" != "$VOULUE" ]] || exit 0
+    # Déjà téléchargée et prête pour le prochain démarrage?
+    if bootc status --json 2>/dev/null | jq -e --arg r "$REF_VOULUE" '.status.staged.image.image.image == $r' >/dev/null; then
+        exit 0
+    fi
+    echo "Carte graphique : il faut l'édition ${VOULUE} (installée : ${ACTUELLE}). Téléchargement..."
+    if bootc switch "$REF_VOULUE"; then
+        for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+            u=$(loginctl show-session "$s" -p Name --value); uid=$(id -u "$u" 2>/dev/null) || continue
+            [[ "$(loginctl show-session "$s" -p Type --value)" =~ ^(wayland|x11)$ ]] || continue
+            runuser -u "$u" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" \
+                notify-send -a "@OS_NAME@" -i "@OS_ID@-logo" -u critical "Pilote graphique prêt" \
+                "@OS_NAME@ a préparé le pilote pour ta carte graphique. Redémarre le PC pour l'activer." || true
+        done
+    else
+        echo "Échec du téléchargement; nouvel essai au prochain démarrage."
+        exit 1
+    fi
+    ;;
+esac

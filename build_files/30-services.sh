@@ -9,11 +9,15 @@ sed -i "s/@OS_ID@/${OS_ID}/g" \
     /usr/libexec/os-jeu-flatpaks
 chmod 0755 /usr/libexec/os-jeu-flatpaks
 # Accueil à la première session, Poste de travail, Aide : ton nom à la place de GearOS si tu le changes
-sed -i -e "s/@OS_ID@/${OS_ID}/g" -e "s/@OS_NAME@/${OS_NAME}/g" /usr/libexec/os-jeu-accueil
+sed -i -e "s/@OS_ID@/${OS_ID}/g" -e "s/@OS_NAME@/${OS_NAME}/g" -e "s/@IMAGE_VENDOR@/${IMAGE_VENDOR,,}/g" \
+    /usr/libexec/os-jeu-* /usr/lib/systemd/system/os-jeu-*.service /usr/lib/tmpfiles.d/os-jeu.conf
 if [[ "${OS_NAME}" != "GearOS" ]]; then
-    sed -i "s/GearOS/${OS_NAME}/g" /usr/libexec/os-jeu-aide /usr/share/applications/os-jeu-*.desktop
+    sed -i "s/GearOS/${OS_NAME}/g" /usr/libexec/os-jeu-aide /usr/libexec/os-jeu-retour /usr/share/applications/os-jeu-*.desktop
 fi
-chmod 0755 /usr/libexec/os-jeu-accueil /usr/libexec/os-jeu-poste /usr/libexec/os-jeu-aide
+chmod 0755 /usr/libexec/os-jeu-*
+# Clé de récupération, écran « mot de passe oublié » (Ctrl+Alt+F9), menu de démarrage (Windows),
+# bonne édition pour la carte graphique
+systemctl enable os-jeu-cle.service os-jeu-recuperation.service os-jeu-menu-demarrage.service os-jeu-edition.service
 systemctl enable os-jeu-flatpaks.service
 
 # Vérification de la signature des mises à jour (seulement si cosign.pub est fourni)

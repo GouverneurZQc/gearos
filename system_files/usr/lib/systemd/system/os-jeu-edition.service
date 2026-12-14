@@ -1,0 +1,13 @@
+[Unit]
+Description=Bonne édition de GearOS pour la carte graphique de ce PC
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/os-jeu-edition --auto
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

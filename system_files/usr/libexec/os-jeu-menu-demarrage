@@ -1,0 +1,46 @@
+#!/usr/bin/bash
+# Menu de démarrage :
+#  - Windows est sur le PC : ajoute « Windows » au menu et montre le menu 5 secondes pour choisir.
+#  - Pas de Windows : menu caché, démarrage direct (Échap pendant le démarrage le montre quand même).
+set -u
+CFG=/boot/grub2/custom.cfg
+MARQUE="# ${1:-GearOS} : écrit par os-jeu-menu-demarrage"
+
+WINDOWS=0
+while read -r dev type; do
+    [[ "${type,,}" == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]] || continue
+    m=$(mktemp -d)
+    if mount -o ro "$dev" "$m" 2>/dev/null; then
+        [[ -f "$m/EFI/Microsoft/Boot/bootmgfw.efi" ]] && WINDOWS=1
+        umount "$m"
+    fi
+    rmdir "$m"
+done < <(lsblk -rpno PATH,PARTTYPE)
+
+if (( WINDOWS )); then
+    NOUVEAU="${MARQUE}
+set timeout_style=menu
+set timeout=5
+menuentry \"Windows\" --class windows --class os {
+    insmod part_gpt
+    insmod fat
+    insmod chain
+    search --no-floppy --file --set=root /EFI/Microsoft/Boot/bootmgfw.efi
+    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}"
+else
+    NOUVEAU="${MARQUE}
+set timeout_style=hidden
+set timeout=1"
+fi
+
+# Un custom.cfg écrit à la main par quelqu'un d'autre : on n'y touche pas
+if [[ -f "$CFG" ]] && ! grep -q "os-jeu-menu-demarrage" "$CFG"; then exit 0; fi
+if [[ -f "$CFG" ]] && [[ "$(cat "$CFG")" == "$NOUVEAU" ]]; then exit 0; fi
+
+ecrire() { printf '%s\n' "$NOUVEAU" > "$CFG.tmp" && mv -f "$CFG.tmp" "$CFG"; }
+if ! ecrire 2>/dev/null; then
+    mount -o remount,rw /boot && ecrire
+    mount -o remount,ro /boot 2>/dev/null || true
+fi
+echo "Menu de démarrage : Windows=${WINDOWS}"

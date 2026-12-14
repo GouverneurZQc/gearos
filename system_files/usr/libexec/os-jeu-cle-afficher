@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# Montre la clé de récupération aux administrateurs, jusqu'à ce qu'ils confirment l'avoir notée.
+#   os-jeu-cle-afficher           -> montre la clé si elle n'a pas encore été notée
+#   os-jeu-cle-afficher nouvelle  -> fabrique une nouvelle clé (mot de passe administrateur) et la montre
+set -u
+ID="@OS_ID@"; NOM="@OS_NAME@"
+A_MONTRER="/var/lib/${ID}/cle/a-montrer"
+TITRE="Clé de récupération ${NOM}"
+
+if [[ "${1:-}" == "nouvelle" ]]; then
+    kdialog --title "$TITRE" --warningcontinuecancel "Fabriquer une nouvelle clé de récupération?\n\nL'ancienne clé ne fonctionnera plus." \
+        --continue-label "Nouvelle clé" || exit 0
+    pkexec /usr/libexec/os-jeu-cle generer || exit 1
+fi
+[[ -r "$A_MONTRER" ]] || exit 0
+CLE=$(<"$A_MONTRER")
+
+if kdialog --title "$TITRE" --yesno \
+"<h2>${CLE}</h2>
+<p><b>Note cette clé sur papier ou prends-la en photo</b>, et garde-la ailleurs que sur ce PC.</p>
+<p><b>Mot de passe oublié?</b> À l'écran de connexion, appuie sur <b>Ctrl + Alt + F9</b>
+(sur un portable, parfois <b>Ctrl + Alt + Fn + F9</b>), entre cette clé, puis choisis un nouveau mot de passe.</p>
+<p>Quiconque a cette clé peut changer les mots de passe de ce PC : ne la donne à personne.</p>" \
+    --yes-label "J'ai noté ma clé" --no-label "Me la remontrer plus tard"; then
+    rm -f "$A_MONTRER"
+fi
