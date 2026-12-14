@@ -75,6 +75,8 @@ jobs:
           set -uo pipefail
           mkdir -p output
           # 1er essai : bootc-image-builder
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
           if sudo podman run --rm --privileged --pull=newer \
               --security-opt label=type:unconfined_t \
               --security-opt apparmor=unconfined \

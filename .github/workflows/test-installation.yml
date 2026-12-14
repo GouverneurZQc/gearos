@@ -64,17 +64,26 @@ jobs:
           # on lui montre « fedora ». Le PC installé repasse sur l'image GearOS normale à la 1re mise à jour.
           printf 'FROM %s\nRUN sed -i -E "s/^ID=.*/ID=fedora/" /usr/lib/os-release && grep -E "^(ID|VERSION_ID)=" /usr/lib/os-release\n' "${IMAGE}" > Containerfile.iso
           sudo podman build -t localhost/gearos-installateur:latest -f Containerfile.iso .
-          mkdir -p output
-          sudo podman run --rm --privileged --pull=newer \
-            --security-opt label=type:unconfined_t \
-            --security-opt apparmor=unconfined \
-            -v ./disk_config/iso.toml:/config.toml:ro \
-            -v ./output:/output \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            "${BIB_IMAGE}" \
-            build --output /output --type anaconda-iso --use-librepo=True localhost/gearos-installateur:latest
-          sudo chown -R "$(id -u):$(id -g)" output
-          ISO=$(find output -name '*.iso' | head -n1)
+          # Ubuntu 26.04 bloque les « espaces de noms » dont le fabricant de clé a besoin (montage de /dev)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
+
+      # Même outil que la clé publique (build-disk.yml)
+      - name: Fabriquer l'ISO (bootc-image-builder)
+        id: bib
+        uses: osbuild/bootc-image-builder-action@8661cd3832544ad68c12dcde8681b13ab0f56a8d # main
+        with:
+          builder-image: ${{ env.BIB_IMAGE }}
+          config-file: ./disk_config/iso.toml
+          image: localhost/gearos-installateur:latest
+          types: anaconda-iso
+          additional-args: --use-librepo=True
+
+      - name: Taille de l'ISO
+        run: |
+          set -euo pipefail
+          sudo chown -R "$(id -u):$(id -g)" "${{ steps.bib.outputs.output-directory }}"
+          ISO=$(find "${{ steps.bib.outputs.output-directory }}" -name '*.iso' | head -n1)
           ls -la "$(dirname "$ISO")"
           mkdir -p resultats
           echo "Taille de la clé USB d'installation (ISO) : $(du -h "$ISO" | cut -f1) ($(stat -c %s "$ISO") octets)" | tee resultats/taille-iso.txt
@@ -141,7 +150,8 @@ jobs:
       - name: Résumé
         if: always()
         run: |
-          for f in resultats/taille-iso.txt resultats/*/resultats.txt; do echo "===== $f"; cat "$f"; done | tee resultats/RESUME.txt
+          mkdir -p resultats
+          for f in resultats/taille-iso.txt resultats/*/resultats.txt; do echo "===== $f"; cat "$f" 2>/dev/null || echo "(absent)"; done | tee resultats/RESUME.txt
           if grep -q 'ÉCHEC' resultats/RESUME.txt; then echo "::warning::au moins un test a échoué"; fi
 
       - name: Publier les résultats dans la branche « tests-installation »

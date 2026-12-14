@@ -88,6 +88,8 @@ jobs:
           sudo podman pull "${IMAGE_REGISTRY}/${IMAGE_NAME}:${DEFAULT_TAG}"
           printf 'FROM %s\nRUN sed -i -E "s/^ID=.*/ID=fedora/" /usr/lib/os-release\n' "${IMAGE_REGISTRY}/${IMAGE_NAME}:${DEFAULT_TAG}" > Containerfile.iso
           sudo podman build -t localhost/gearos-installateur:latest -f Containerfile.iso .
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
 
       - name: Build disk images
         id: build
