@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Messages clairs (en français) pour les demandes de mot de passe de GearOS -->
+<policyconfig>
+  <vendor>GearOS</vendor>
+  <action id="org.gearos.revenir-en-arriere">
+    <description>Go back to the previous version of GearOS</description>
+    <description xml:lang="fr">Revenir à la version précédente de GearOS</description>
+    <message>GearOS: enter your password to go back to the previous version (your files stay).</message>
+    <message xml:lang="fr">GearOS : entre ton mot de passe pour revenir à la version précédente (tes fichiers restent là).</message>
+    <icon_name>os-jeu-retour</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/rpm-ostree</annotate>
+  </action>
+  <action id="org.gearos.cle-recuperation">
+    <description>Create a GearOS recovery key</description>
+    <description xml:lang="fr">Créer une clé de récupération GearOS</description>
+    <message>GearOS: enter your password to create a new recovery key.</message>
+    <message xml:lang="fr">GearOS : entre ton mot de passe pour créer une nouvelle clé de récupération.</message>
+    <icon_name>os-jeu-cle</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/os-jeu-cle</annotate>
+  </action>
+</policyconfig>
