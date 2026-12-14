@@ -118,6 +118,8 @@ renomme org.kde.haruna.desktop               "Vidéos"                  os-jeu-v
 renomme org.kde.kcalc.desktop                "Calculatrice"            os-jeu-calculatrice
 
 # Ce qui ne sert pas à un joueur, ou fait double emploi avec tes applis : retiré du menu
+# Outils de mesure de « Mon PC » : pas dans le menu
+cache 'glmark2*.desktop'
 cache 'net.lutris.Lutris.desktop'            # Heroic fait la même chose
 cache 'Waydroid*.desktop'
 cache 'waydroid*.desktop'
