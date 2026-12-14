@@ -2,6 +2,9 @@
 
 Un système d'exploitation gratuit pour jouer, basé sur Linux, à installer à la place de Windows.
 Steam, Proton, Lutris et les pilotes de carte graphique sont déjà dedans.
+Les jeux Epic Games et GOG passent par Heroic (Epic n'a pas de lanceur officiel sur Linux).
+L'appli **Assistants IA** ouvre Claude, ChatGPT et Gemini dans une même fenêtre. Aucun compte n'est fourni :
+chaque personne se connecte elle-même sur chaque site.
 Il se met à jour tout seul en arrière-plan, et si une mise à jour brise quelque chose,
 on revient à la version d'avant au démarrage.
 

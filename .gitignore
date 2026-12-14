@@ -5,3 +5,6 @@ _build-*/**
 *_chunkah_*
 *_rpm-ostree_*
 disk_config/iso.toml
+captures/
+Containerfile.captures
+captures.toml

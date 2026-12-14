@@ -1,0 +1,34 @@
+#!/usr/bin/bash
+# « Assistants IA » : ouvre Claude, ChatGPT et Gemini dans une même fenêtre.
+# Aucune clé ni aucun compte n'est fourni : chaque personne se connecte elle-même sur chaque site.
+#   os-jeu-ia            -> les trois en onglets dans une fenêtre
+#   os-jeu-ia claude     -> Claude seul, dans sa propre fenêtre (idem chatgpt, gemini)
+set -u
+
+CLAUDE="https://claude.ai/new"
+CHATGPT="https://chatgpt.com/"
+GEMINI="https://gemini.google.com/app"
+
+case "${1:-tous}" in
+    claude)  URLS=("$CLAUDE");  SEUL=1 ;;
+    chatgpt) URLS=("$CHATGPT"); SEUL=1 ;;
+    gemini)  URLS=("$GEMINI");  SEUL=1 ;;
+    *)       URLS=("$CLAUDE" "$CHATGPT" "$GEMINI"); SEUL=0 ;;
+esac
+
+a_flatpak() { flatpak info "$1" >/dev/null 2>&1; }
+
+# 1er choix : Google Chrome (s'installe tout seul au premier démarrage)
+if a_flatpak com.google.Chrome; then
+    if [[ $SEUL -eq 1 ]]; then
+        exec flatpak run com.google.Chrome --app="${URLS[0]}"
+    fi
+    exec flatpak run com.google.Chrome --new-window "${URLS[@]}"
+fi
+# Sinon Firefox
+if a_flatpak org.mozilla.firefox; then
+    exec flatpak run org.mozilla.firefox --new-window "${URLS[@]}"
+fi
+# Sinon le navigateur par défaut
+for u in "${URLS[@]}"; do xdg-open "$u" & done
+wait

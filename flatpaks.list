@@ -1,6 +1,7 @@
 # Applis installées au premier démarrage (depuis Flathub).
 # Une appli par ligne. Enlève ou ajoute ce que tu veux.
 # Les identifiants se trouvent sur https://flathub.org
+# Steam et Lutris ne sont pas ici : ils sont déjà dans le système.
 
 # --- Base (la même que Bazzite installe normalement) ---
 org.mozilla.firefox                  # navigateur

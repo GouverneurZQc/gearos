@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=Assistants IA
+GenericName=Claude, ChatGPT et Gemini
+Comment=Claude, ChatGPT et Gemini réunis dans une fenêtre
+Comment[en]=Claude, ChatGPT and Gemini together in one window
+Exec=/usr/libexec/os-jeu-ia
+Icon=os-jeu-ia
+Terminal=false
+Categories=Network;Utility;
+Keywords=IA;AI;Claude;ChatGPT;OpenAI;Gemini;Google;Anthropic;chat;
+StartupNotify=true
+Actions=claude;chatgpt;gemini;
+
+[Desktop Action claude]
+Name=Claude seul
+Exec=/usr/libexec/os-jeu-ia claude
+
+[Desktop Action chatgpt]
+Name=ChatGPT seul
+Exec=/usr/libexec/os-jeu-ia chatgpt
+
+[Desktop Action gemini]
+Name=Gemini seul
+Exec=/usr/libexec/os-jeu-ia gemini
