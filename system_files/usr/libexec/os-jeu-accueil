@@ -23,6 +23,26 @@ done
 # Clé de récupération des mots de passe : montrée aux administrateurs tant qu'elle n'est pas notée
 /usr/libexec/os-jeu-cle-afficher &
 
+# Pièces changées depuis la dernière fois (processeur, carte mère, carte graphique...)
+nouvelles_pieces() {
+    local histo="/var/lib/${ID}/materiel/changements.json" vu
+    [[ -r "$histo" ]] || return 0
+    vu=$(cat "${HOME}/.local/state/${ID}/changements-vus" 2>/dev/null)
+    if [[ -z "$vu" ]]; then  # première session : rien à annoncer
+        mkdir -p "${HOME}/.local/state/${ID}"
+        jq -r '.[-1].date // empty' "$histo" > "${HOME}/.local/state/${ID}/changements-vus"
+        return 0
+    fi
+    local liste
+    liste=$(jq -r --arg vu "$vu" '[.[] | select(.nouveau == true and .date > $vu) | "\(.partie) : \(.apres)"] | join("\n")' "$histo" 2>/dev/null)
+    [[ -n "$liste" ]] || return 0
+    local rep
+    jq -r '.[-1].date // empty' "$histo" > "${HOME}/.local/state/${ID}/changements-vus"
+    rep=$(notify-send -a "${NOM}" -i os-jeu-monpc -A voir="Voir" -w "Nouveau matériel détecté" "${liste}" 2>/dev/null)
+    [[ "$rep" == "voir" ]] && /usr/libexec/os-jeu-monpc --changements
+}
+nouvelles_pieces &
+
 if [[ -f "${FAIT}" ]]; then exit 0; fi
 mkdir -p "$(dirname "${FAIT}")"
 
@@ -30,7 +50,7 @@ mkdir -p "$(dirname "${FAIT}")"
 BUREAU=$(xdg-user-dir DESKTOP 2>/dev/null || echo "${HOME}/Desktop")
 [[ "${BUREAU}" == "${HOME}" ]] && BUREAU="${HOME}/Desktop"
 mkdir -p "${BUREAU}"
-for app in os-jeu-poste os-jeu-aide os-jeu-retour; do
+for app in os-jeu-poste os-jeu-monpc os-jeu-aide os-jeu-retour; do
     if [[ -f "/usr/share/applications/${app}.desktop" ]]; then
         install -m 0755 "/usr/share/applications/${app}.desktop" "${BUREAU}/${app}.desktop"
     fi

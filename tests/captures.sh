@@ -94,6 +94,14 @@ touche ctrl-w; sleep 3
 # Assistants IA
 lance "assistants" 30 "20-assistants-ia"
 touche ctrl-w; sleep 2; touche ctrl-w; sleep 2; touche ctrl-w; sleep 3
+# Mon PC : matériel, changements de pièces, indice de performance (test lancé pour vrai)
+lance "mon pc" 10 "25-mon-pc"
+touche ctrl-tab; sleep 2; snap "25-mon-pc-changements"
+touche ctrl-tab; sleep 2; snap "25-mon-pc-performance"
+touche alt-f4; sleep 3
+lance "/usr/libexec/os-jeu-monpc --lancer-test" 45 "25-mon-pc-test-en-cours"
+sleep 120; snap "25-mon-pc-resultat"
+touche alt-f4; sleep 3
 # Revenir en arrière (aucune version précédente sur une installation neuve)
 lance "revenir" 6 "21-revenir-en-arriere"
 touche ret; sleep 3

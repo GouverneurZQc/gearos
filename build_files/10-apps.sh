@@ -11,6 +11,11 @@ PAQUETS=(
     kdialog          # fenêtre de question d'Aide GearOS
     libnotify        # avis « Installation de tes applis »
     glibc-langpack-fr # français
+    python3-pyqt6    # appli « Mon PC »
+    sysbench         # indice de performance : processeur et mémoire
+    fio              # indice de performance : disque
+    glmark2          # indice de performance : carte graphique
+    pciutils         # noms des cartes graphiques (Mon PC)
 )
 dnf5 install -y --setopt=install_weak_deps=False "${PAQUETS[@]}"
 

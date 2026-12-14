@@ -19,7 +19,7 @@ env:
 
 concurrency:
   group: test-installation
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   installation:

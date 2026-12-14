@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # Une seule clé USB pour tous les PC : choisit l'édition de GearOS selon la carte graphique.
 #   os-jeu-edition --ref    -> affiche l'image qui convient à ce PC (sert à l'installation)
+#   os-jeu-edition --nom    -> nom lisible de l'édition installée
 #   os-jeu-edition --voir   -> explique ce qui est détecté
 #   os-jeu-edition --auto   -> au démarrage : si la carte graphique a changé, télécharge la bonne édition
 #                              et demande de redémarrer
@@ -34,6 +35,12 @@ REF_VOULUE="${REGISTRE}/${VOULUE}:latest"
 
 case "${1:---voir}" in
 --ref)  echo "$REF_VOULUE" ;;
+--nom)  # nom lisible de l'édition installée
+    case "$ACTUELLE" in
+    *-nvidia-open) echo "Édition NVIDIA (GTX 16xx, RTX)" ;;
+    *-nvidia) echo "Édition NVIDIA GTX (750 à 1080 Ti)" ;;
+    *) echo "Édition AMD / Intel" ;;
+    esac ;;
 --voir)
     echo "Édition installée : ${ACTUELLE:-inconnue}"
     echo "Édition pour cette carte graphique : ${VOULUE}"

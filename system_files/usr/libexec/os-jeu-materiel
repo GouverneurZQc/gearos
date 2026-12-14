@@ -1,0 +1,183 @@
+#!/usr/bin/python3
+"""Relevé du matériel de @OS_NAME@ (processeur, carte mère, carte graphique, mémoire, disques).
+
+  os-jeu-materiel releve   (au démarrage, en root) compare au relevé précédent et note les changements
+  os-jeu-materiel voir     affiche le matériel actuel (JSON)
+
+Fichiers (lisibles par tout le monde, rien de personnel dedans) :
+  /var/lib/@OS_ID@/materiel/actuel.json        matériel actuel
+  /var/lib/@OS_ID@/materiel/changements.json   historique des changements
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+import time
+
+DOSSIER = "/var/lib/@OS_ID@/materiel"
+ACTUEL = os.path.join(DOSSIER, "actuel.json")
+CHANGEMENTS = os.path.join(DOSSIER, "changements.json")
+
+
+def lire(chemin, defaut=""):
+    try:
+        with open(chemin, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return defaut
+
+
+def propre(t):
+    t = " ".join(t.replace("(R)", "").replace("(TM)", "").replace("(tm)", "").split())
+    inutiles = {"", "To Be Filled By O.E.M.", "Default string", "System Product Name", "Not Applicable", "None"}
+    return "" if t in inutiles else t
+
+
+def processeur():
+    nom, coeurs = "", set()
+    for ligne in lire("/proc/cpuinfo").splitlines():
+        cle, _, val = ligne.partition(":")
+        cle = cle.strip()
+        if cle == "model name" and not nom:
+            nom = propre(val.strip())
+        elif cle == "core id":
+            coeurs.add(val.strip())
+    fils = os.cpu_count() or 0
+    return {"nom": nom or "Processeur inconnu", "coeurs": len(coeurs) or fils, "fils": fils}
+
+
+def carte_mere():
+    d = "/sys/class/dmi/id/"
+    fab = propre(lire(d + "board_vendor"))
+    mod = propre(lire(d + "board_name"))
+    pc = " ".join(x for x in (propre(lire(d + "sys_vendor")), propre(lire(d + "product_name"))) if x)
+    return {"nom": " ".join(x for x in (fab, mod) if x) or "Carte mère inconnue", "pc": pc,
+            "bios": propre(lire(d + "bios_version"))}
+
+
+def cartes_graphiques():
+    cartes = []
+    for dev in sorted(glob.glob("/sys/bus/pci/devices/*")):
+        if not lire(dev + "/class").startswith("0x03"):
+            continue
+        adr = os.path.basename(dev)
+        ven, prod = lire(dev + "/vendor")[2:], lire(dev + "/device")[2:]
+        nom = ""
+        try:
+            sortie = subprocess.run(["lspci", "-mm", "-s", adr], capture_output=True, text=True, timeout=10).stdout
+            champs = [c.strip('"') for c in __import__("shlex").split(sortie)]
+            if len(champs) >= 4:
+                fab = champs[2].replace("Advanced Micro Devices, Inc. [AMD/ATI]", "AMD").replace("NVIDIA Corporation", "NVIDIA").replace("Intel Corporation", "Intel")
+                modele = champs[3]
+                if "[" in modele and modele.endswith("]"):
+                    modele = modele[modele.rindex("[") + 1:-1]
+                nom = f"{fab} {modele}"
+        except Exception:
+            pass
+        mem = 0
+        for f in glob.glob(dev + "/mem_info_vram_total"):  # AMD
+            try:
+                mem = int(lire(f, "0")) // (1024 ** 2)
+            except ValueError:
+                pass
+        cartes.append({"nom": propre(nom) or f"Carte graphique {ven}:{prod}", "id": f"{ven}:{prod}",
+                       "integree": adr.startswith("0000:00:"), "memoire_mo": mem})
+    # La carte dédiée d'abord
+    cartes.sort(key=lambda c: c["integree"])
+    return cartes
+
+
+def memoire():
+    for ligne in lire("/proc/meminfo").splitlines():
+        if ligne.startswith("MemTotal:"):
+            ko = int(ligne.split()[1])
+            go = ko / 1024 / 1024
+            # Arrondi à la taille de barrette la plus proche (le système en garde un peu pour lui)
+            for t in (2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256):
+                if go <= t * 1.0 and go >= t * 0.85:
+                    return {"go": t}
+            return {"go": round(go)}
+    return {"go": 0}
+
+
+def disques():
+    liste = []
+    for b in sorted(glob.glob("/sys/block/*")):
+        nom = os.path.basename(b)
+        if nom.startswith(("loop", "ram", "zram", "dm-", "sr", "md")) or lire(b + "/removable") == "1":
+            continue
+        try:
+            taille = int(lire(b + "/size", "0")) * 512
+        except ValueError:
+            continue
+        if taille < 8 * 10 ** 9:
+            continue
+        modele = propre(lire(b + "/device/model")) or "Disque"
+        genre = "SSD NVMe" if nom.startswith("nvme") else ("SSD" if lire(b + "/queue/rotational") == "0" else "Disque dur")
+        liste.append({"nom": modele, "go": round(taille / 10 ** 9), "genre": genre})
+    return liste
+
+
+def releve_actuel():
+    return {"date": time.strftime("%Y-%m-%d %H:%M"), "processeur": processeur(), "carte_mere": carte_mere(),
+            "cartes_graphiques": cartes_graphiques(), "memoire": memoire(), "disques": disques()}
+
+
+def resume(r):
+    """Ce qu'on compare d'un démarrage à l'autre : une ligne par pièce."""
+    return {
+        "Processeur": r["processeur"]["nom"],
+        "Carte mère": r["carte_mere"]["nom"],
+        "Carte graphique": " + ".join(c["nom"] for c in r["cartes_graphiques"]) or "aucune",
+        "Mémoire vive": f'{r["memoire"]["go"]} Go',
+        "Disques": ", ".join(f'{d["nom"]} ({d["go"]} Go)' for d in r["disques"]) or "aucun",
+    }
+
+
+def ecrire(chemin, donnees):
+    tmp = chemin + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(donnees, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, chemin)
+
+
+def releve():
+    os.makedirs(DOSSIER, mode=0o755, exist_ok=True)
+    nouveau = releve_actuel()
+    try:
+        with open(ACTUEL, encoding="utf-8") as f:
+            ancien = json.load(f)
+    except (OSError, ValueError):
+        ancien = None
+    try:
+        with open(CHANGEMENTS, encoding="utf-8") as f:
+            histo = json.load(f)
+    except (OSError, ValueError):
+        histo = []
+    if ancien is None:
+        histo.append({"date": nouveau["date"], "partie": "GearOS", "avant": "", "apres": "Installé sur ce PC"})
+    else:
+        a, n = resume(ancien), resume(nouveau)
+        for partie in n:
+            if a.get(partie) != n[partie]:
+                histo.append({"date": nouveau["date"], "partie": partie, "avant": a.get(partie, ""), "apres": n[partie],
+                              "nouveau": True})
+    ecrire(ACTUEL, nouveau)
+    ecrire(CHANGEMENTS, histo[-200:])
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "voir"
+    if cmd == "releve":
+        releve()
+    elif cmd == "voir":
+        print(json.dumps(releve_actuel(), ensure_ascii=False, indent=1))
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

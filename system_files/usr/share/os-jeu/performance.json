@@ -1,0 +1,35 @@
+{
+ "_note": "Table de référence de l'indice de performance. Mise à jour avec GearOS. Les valeurs de référence sont des estimations pour un PC de jeu milieu de gamme récent (note 7.0); elles seront ajustées avec de vraies mesures.",
+ "version": 1,
+ "reference": {
+  "cpu_multi": 14000,
+  "cpu_mono": 1400,
+  "memoire": 25000,
+  "disque_lecture": 3000,
+  "disque_ecriture": 2500,
+  "graphique": 8000
+ },
+ "niveaux": [
+  [0, "Bureautique et vidéos"],
+  [3.0, "Jeux légers et vieux jeux"],
+  [4.5, "Jeux compétitifs (Fortnite, Valorant, CS2) en 1080p"],
+  [6.0, "Jeux récents en 1080p"],
+  [7.5, "Jeux récents en 1440p, réglages élevés"],
+  [8.7, "4K et réglages maximum"]
+ ],
+ "gammes_graphique": [
+  ["RTX 5090|RTX 5080|RTX 4090|RTX 4080|RX 9070 XT|RX 7900 XTX", "Très haut de gamme"],
+  ["RTX 5070|RTX 4070|RTX 3090|RTX 3080|RX 9070|RX 7900|RX 7800|RX 6950|RX 6900|RX 6800", "Haut de gamme"],
+  ["RTX 5060|RTX 4060|RTX 3070|RTX 3060|RTX 2080|RTX 2070|RX 9060|RX 7700|RX 7600|RX 6750|RX 6700|RX 6650|RX 6600|Arc B580|Arc A770|Arc A750", "Milieu de gamme"],
+  ["RTX 3050|RTX 2060|GTX 1660|GTX 1080|GTX 1070|GTX 1650|GTX 1060|RX 6500|RX 5700|RX 5600|RX 5500|RX 590|RX 580|RX 570|Arc A380|Arc A580", "Entrée de gamme"],
+  ["GTX 10|GTX 9|GT |RX 4|RX 5[0-6]0|R[579] ", "Ancienne génération"],
+  ["Radeon Graphics|Radeon Vega|Vega [0-9]|UHD Graphics|Iris|HD Graphics|Arc Graphics|780M|760M|680M|890M", "Graphique intégré"]
+ ],
+ "gammes_processeur": [
+  ["Ryzen 9 [5-9][0-9]{3}|Ryzen 7 [7-9][0-9]{3}|Ryzen 7 [0-9]{4}X3D|Core Ultra [79] 2|i9-1[2-9]|i7-1[3-9]", "Très haut de gamme"],
+  ["Ryzen 7 5[0-9]{3}|Ryzen 5 [7-9][0-9]{3}|Core Ultra [57]|i7-12|i5-1[3-9]|i9-1[01]", "Haut de gamme"],
+  ["Ryzen 5 5[0-9]{3}|Ryzen [79] 3[0-9]{3}|i5-12|i7-1[01]|i5-1[01]|i7-[89]", "Milieu de gamme"],
+  ["Ryzen [35] [1-4][0-9]{3}|i5-[6-9]|i3-1|i7-[4-7]|Ryzen 3 [5-9]", "Entrée de gamme"],
+  ["i[357]-[2-5][0-9]{3}|FX-|Athlon|Pentium|Celeron|Phenom", "Ancienne génération"]
+ ]
+}

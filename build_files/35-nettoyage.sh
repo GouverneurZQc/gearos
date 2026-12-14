@@ -239,9 +239,13 @@ ls /usr/share/wallpapers /usr/share/backgrounds
 echo "=== Listes de flatpaks et démarrage ==="
 grep -rlis 'org.mozilla.firefox' /usr/share/ublue-os /usr/lib/systemd /usr/libexec /usr/share/bazzite* /etc 2>/dev/null | head -20 || true
 systemctl list-unit-files 2>/dev/null | grep -iE 'flatpak|yafti|wait-online' || true
-for g in /usr/lib/bootupd/grub2-static/*.cfg; do echo "--- $g"; grep -vE '^\s*(#|$)' "$g" | head -80; done 2>/dev/null || true
-jq -c .default /etc/containers/policy.json || true
-command -v mokutil kdialog notify-send python3 || true
+for g in /usr/lib/bootupd/grub2-static/*.cfg /usr/lib/bootupd/grub2-static/configs.d/*.cfg; do echo "--- $g"; grep -vE '^\s*(#|$)' "$g" | head -80; done 2>/dev/null || true
+jq -c '.default, (.transports.docker | keys)' /etc/containers/policy.json || true
+command -v mokutil kdialog notify-send python3 sysbench fio glmark2 lspci || true
+python3 -c 'import PyQt6.QtWidgets; print("PyQt6 OK")' || true
+echo '--- Modules externes de Configuration (pour « Mon PC »)'
+grep -rls 'SystemSettingsExternalApp\|X-KDE-System-Settings-Parent-Category' /usr/share/kservices6 /usr/share/applications /usr/share/systemsettings 2>/dev/null | head -n 10 || true
+ls /usr/share/systemsettings /usr/share/kservices6 2>/dev/null | head -n 30 || true
 ls -la /etc/pki/akmods/certs/ 2>/dev/null || true
 echo "=== Applis visibles dans le menu ==="
 for f in "${APPS}"/*.desktop; do

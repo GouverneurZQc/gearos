@@ -14,6 +14,8 @@ on:
       - 'tests/**'
       - '.github/workflows/captures.yml'
       - '.github/workflows/build-disk.yml'
+      - '.github/workflows/test-installation.yml'
+      - 'disk_config/**'
   workflow_dispatch:
 
 env:

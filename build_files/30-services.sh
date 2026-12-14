@@ -17,15 +17,25 @@ fi
 chmod 0755 /usr/libexec/os-jeu-*
 # Clé de récupération, écran « mot de passe oublié » (Ctrl+Alt+F9), menu de démarrage (Windows),
 # bonne édition pour la carte graphique
-systemctl enable os-jeu-cle.service os-jeu-recuperation.service os-jeu-menu-demarrage.service os-jeu-edition.service
+systemctl enable os-jeu-cle.service os-jeu-recuperation.service os-jeu-menu-demarrage.service os-jeu-edition.service os-jeu-materiel.service
 systemctl enable os-jeu-flatpaks.service
 
-# Vérification de la signature des mises à jour (seulement si cosign.pub est fourni)
+# Mises à jour de GearOS : Bazzite refuse par défaut toute image qui n'est pas la sienne
+# (policy.json « reject »). On autorise nos 3 éditions (ghcr.io/<compte>/...).
+#  - avec cosign.pub : seulement les images signées par notre clé (le plus sûr)
+#  - sans clé : nos images sont acceptées sans signature (à remplacer dès que la clé existe)
+REG="ghcr.io/${IMAGE_VENDOR,,}"
+if [[ ! ( "${ENFORCE_SIGNATURE}" == "true" && -f /ctx/keys/cosign.pub ) ]]; then
+    tmp=$(mktemp)
+    jq --arg reg "${REG}" '.transports.docker[$reg] = [{"type":"insecureAcceptAnything"}]' \
+       /etc/containers/policy.json > "${tmp}"
+    cat "${tmp}" > /etc/containers/policy.json
+    rm -f "${tmp}"
+fi
 if [[ "${ENFORCE_SIGNATURE}" == "true" && -f /ctx/keys/cosign.pub ]]; then
-    REG="ghcr.io/${IMAGE_VENDOR,,}"
     install -Dm644 /ctx/keys/cosign.pub "/etc/pki/containers/${OS_ID}.pub"
     tmp=$(mktemp)
-    jq --arg reg "${REG}/${OS_ID}" --arg key "/etc/pki/containers/${OS_ID}.pub" \
+    jq --arg reg "${REG}" --arg key "/etc/pki/containers/${OS_ID}.pub" \
        '.transports.docker[$reg] = [{"type":"sigstoreSigned","keyPath":$key,"signedIdentity":{"type":"matchRepository"}}]' \
        /etc/containers/policy.json > "${tmp}"
     cat "${tmp}" > /etc/containers/policy.json

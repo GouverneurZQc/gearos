@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Mon PC
+GenericName=Matériel et indice de performance
+Comment=Ton matériel, les pièces changées et l'indice de performance de ton PC
+Exec=/usr/libexec/os-jeu-monpc
+Icon=os-jeu-monpc
+Categories=System;Settings;
+Keywords=système;matériel;performance;benchmark;indice;processeur;carte graphique;pièces;
+StartupWMClass=os-jeu-monpc
+Actions=performance;changements;
+X-KDE-System-Settings-Parent-Category=systeminformation
+X-KDE-Weight=1
+
+[Desktop Action performance]
+Name=Indice de performance
+Exec=/usr/libexec/os-jeu-monpc --performance
+
+[Desktop Action changements]
+Name=Changements de pièces
+Exec=/usr/libexec/os-jeu-monpc --changements
