@@ -182,6 +182,9 @@ for chemin in sys.argv[2:]:
     if not os.path.isfile(chemin):
         print("absent :", chemin); continue
     s = open(chemin).read()
+    # « Navigateur préféré » = Chrome : il apparaissait en double à côté de l'épingle Chrome
+    s = re.sub(r'"preferred://browser"\s*,\s*', '', s)
+    s = re.sub(r'preferred://browser\s*[;,]\s*', '', s)
     if chemin.endswith(".js"):
         # Liste de lanceurs JS : "applications:a.desktop", "applications:b.desktop", ...
         motif = re.compile(r'"applications:[^"]+"(?:\s*,\s*"applications:[^"]+")*')
@@ -203,6 +206,7 @@ for chemin in sys.argv[2:]:
     for ligne in s.splitlines():
         if ".desktop" in ligne: print("   ", ligne.strip()[:220])
 PY
+grep -rn "preferred://browser" /usr/share/plasma/layout-templates /usr/share/plasma/shells /usr/share/kde-settings 2>/dev/null || echo "Chrome : plus de doublon dans le panneau et le menu"
 
 # ---------- 5c. Style : sombre, accent violet ----------
 mkdir -p /etc/xdg

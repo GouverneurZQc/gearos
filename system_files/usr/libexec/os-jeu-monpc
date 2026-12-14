@@ -187,13 +187,20 @@ class Test(QThread):
         d = tempfile.mkdtemp(dir=os.path.expanduser("~/.cache") if os.path.isdir(os.path.expanduser("~/.cache")) else None)
         try:
             for mode, cle in (("write", "disque_ecriture"), ("read", "disque_lecture")):
-                sortie = lance(["fio", "--name=t", f"--directory={d}", "--size=1G", f"--rw={mode}", "--bs=1M", "--direct=1",
-                                "--ioengine=libaio", "--iodepth=16", "--runtime=10", "--time_based=0", "--output-format=json"])
-                try:
-                    j = json.loads(sortie)["jobs"][0][mode]
-                    r[cle] = j["bw_bytes"] / 1e6
-                except Exception:
-                    r[cle] = 0.0
+                r[cle] = 0.0
+                # libaio + accès direct d'abord; si le système de fichiers ou fio ne le permet pas, mode simple
+                for moteur, direct in (("libaio", "1"), ("psync", "1"), ("psync", "0")):
+                    sortie = lance(["fio", "--name=t", f"--directory={d}", "--size=1G", f"--rw={mode}", "--bs=1M",
+                                    f"--direct={direct}", f"--ioengine={moteur}", "--iodepth=16", "--runtime=10",
+                                    "--output-format=json"])
+                    try:
+                        # fio peut écrire des avertissements avant le JSON
+                        j = json.loads(sortie[sortie.index("{"):])["jobs"][0][mode]
+                        r[cle] = j["bw_bytes"] / 1e6
+                    except Exception:
+                        r[cle] = 0.0
+                    if r[cle] > 0:
+                        break
         finally:
             shutil.rmtree(d, ignore_errors=True)
         self.etape.emit(70, "Carte graphique (une fenêtre de test va s'ouvrir)…")
