@@ -1,0 +1,25 @@
+# Réponses de GearOS à l'installateur. Le reste (langue, compte, mot de passe) se fait à l'écran.
+# Rien n'est écrit sur le disque avant le bouton « Commencer l'installation ».
+
+# GearOS est sur la clé : installé sans Internet, puis mis à jour depuis ghcr.io
+bootc --source-imgref containers-storage:@IMAGE_REF@ --target-imgref @IMAGE_REF@
+
+%pre --interpreter=/usr/bin/bash --log=/tmp/gearos-choix.log
+@CHOIX_DISQUE@
+%end
+
+%include /tmp/gearos-disque.ks
+
+%post --log=/var/log/gearos-installation.log
+# Secure Boot : prépare l'ajout de la clé qui signe le noyau (écran bleu au 1er redémarrage, mot de passe : gearos)
+CLE=/etc/pki/akmods/certs/akmods-ublue.der
+if [[ -f "$CLE" ]] && command -v mokutil >/dev/null 2>&1 && [[ -d /sys/firmware/efi ]]; then
+    mokutil --timeout -1 || true
+    printf 'gearos\ngearos\n' | mokutil --import "$CLE" || true
+fi
+# Une seule clé USB pour tous les PC : l'édition qui convient à la carte graphique (NVIDIA ou non)
+REF=$(/usr/libexec/os-jeu-edition --ref 2>/dev/null)
+if [[ -n "$REF" && "$REF" != "@IMAGE_REF@" ]]; then
+    bootc switch --mutate-in-place --transport registry "$REF" || true
+fi
+%end

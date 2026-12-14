@@ -1,0 +1,11 @@
+label: "GearOS"
+grub2:
+  default: 0
+  timeout: 5
+  entries:
+    - name: "Installer GearOS"
+      linux: "${kernelpath} ${root} inst.ks=file:/gearos.ks inst.graphical rhgb quiet"
+      initrd: "${initrdpath}"
+    - name: "Installer GearOS (mode graphique simple, si l'écran reste noir)"
+      linux: "${kernelpath} ${root} inst.ks=file:/gearos.ks inst.graphical nomodeset"
+      initrd: "${initrdpath}"

@@ -13,4 +13,7 @@ t = t.replace("@CHOIX_DISQUE@", choix).replace("@IMAGE_REF@", sys.argv[1])
 open("iso.toml", "w").write(t)
 import tomllib; tomllib.loads(t)
 print("iso.toml prêt pour", sys.argv[1])
+k = open("installateur/gearos.ks.in").read().replace("@CHOIX_DISQUE@", choix).replace("@IMAGE_REF@", sys.argv[1])
+open("installateur/gearos.ks", "w").write(k)
+print("installateur/gearos.ks prêt")
 PY

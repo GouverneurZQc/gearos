@@ -15,7 +15,6 @@ on:
 
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
-  BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder:latest"
 
 concurrency:
   group: test-installation
@@ -50,6 +49,7 @@ jobs:
           ls -l /dev/kvm /usr/share/OVMF/
 
       - name: Bâtir la clé USB d'installation (comme celle qu'on donne aux gens)
+        id: bib
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -59,29 +59,32 @@ jobs:
           bash disk_config/preparer-iso.sh "${IMAGE}"
           echo "${TOKEN}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           sudo podman pull "${IMAGE}"
-          # Le fabricant de clé USB choisit les paquets de l'installateur d'après l'ID du système
-          # (/usr/lib/os-release). GearOS dit « gearos », qu'il ne connaît pas : pour la clé seulement,
-          # on lui montre « fedora ». Le PC installé repasse sur l'image GearOS normale à la 1re mise à jour.
-          printf 'FROM %s\nRUN sed -i -E "s/^ID=.*/ID=fedora/" /usr/lib/os-release && grep -E "^(ID|VERSION_ID)=" /usr/lib/os-release\n' "${IMAGE}" > Containerfile.iso
-          sudo podman build -t localhost/gearos-installateur:latest -f Containerfile.iso .
-
-      # image-builder (le successeur de bootc-image-builder) : bâti sur Fedora, il lit les paquets Fedora 45
-      - name: Fabriquer l'ISO (image-builder)
-        id: bib
-        run: |
-          set -uo pipefail
+          FEDORA=$(sudo podman run --rm "${IMAGE}" sh -c '. /usr/lib/os-release; echo $VERSION_ID')
+          echo "GearOS basé sur Fedora ${FEDORA}"
+          # 1) L'environnement d'installation : Fedora + Anaconda + nos écrans (langue, disque)
+          sudo podman build --security-opt label=disable \
+            --build-arg BASE="quay.io/fedora/fedora-bootc:${FEDORA}" \
+            -t localhost/gearos-installateur:latest disk_config/installateur
+          # 2) image-builder met cet environnement sur l'ISO, avec GearOS copié dessus (installe sans Internet)
           IB=ghcr.io/osbuild/image-builder-cli:latest
           sudo podman pull "$IB"
-          sudo podman run --rm --privileged "$IB" --help | head -n 60 || true
-          sudo podman run --rm --privileged "$IB" build --help | head -n 60 || true
+          sudo podman run --rm --privileged "$IB" list 2>/dev/null | grep -i iso || true
           mkdir -p output
-          sudo podman run --rm --privileged \
-            --security-opt label=type:unconfined_t \
-            -v ./output:/output \
-            -v ./disk_config/iso.toml:/blueprint.toml:ro \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            "$IB" build --bootc-ref localhost/gearos-installateur:latest --blueprint /blueprint.toml \
-            --output-dir /output anaconda-iso
+          TYPE=generic-iso
+          for essai in generic-iso bootc-generic-iso; do
+            TYPE=$essai
+            if sudo podman run --rm --privileged \
+              --security-opt label=type:unconfined_t \
+              -v ./output:/output \
+              -v /var/lib/containers/storage:/var/lib/containers/storage \
+              "$IB" build --bootc-ref localhost/gearos-installateur:latest \
+              --bootc-installer-payload-ref "${IMAGE}" \
+              --bootc-default-fs btrfs --output-dir /output "$essai" 2>&1 | tee /tmp/ib.log; then
+              break
+            fi
+            grep -qiE 'unknown|not supported|no such' /tmp/ib.log || exit 1
+          done
+          echo "Type d'image : $TYPE"
           echo "output-directory=$PWD/output" >> "$GITHUB_OUTPUT"
           find output -maxdepth 3 | head -n 20
           find output -name '*.iso' | grep -q . || exit 1
@@ -100,26 +103,11 @@ jobs:
       - name: Version de test de la clé (réponses automatiques)
         run: |
           set -euo pipefail
-          # Seul ajout : les réponses aux écrans de l'installateur (langue, fuseau, compte joueur / gearos),
-          # pour que l'installation se fasse toute seule. L'écran GearOS « Où installer ? » reste tel quel.
-          xorriso -indev "$ISO" -find / -name '*.ks' 2>/dev/null | tr -d "'" | tee /tmp/ks-liste.txt
-          xorriso -indev "$ISO" -find / -name '*.cfg' 2>/dev/null | tr -d "'" | head -n 20
-          KS=""
-          for f in $(cat /tmp/ks-liste.txt); do
-            rm -f /tmp/un.ks
-            xorriso -osirrox on -indev "$ISO" -extract "$f" /tmp/un.ks 2>/dev/null
-            echo "===== $f ====="; cat /tmp/un.ks
-            grep -q 'gearos-disque.ks' /tmp/un.ks && KS="$f"
-          done
-          [[ -n "$KS" ]] || KS=$(head -n1 /tmp/ks-liste.txt)
-          [[ -n "$KS" ]] || { echo "::error::aucun kickstart dans l'ISO"; exit 1; }
-          rm -f /tmp/test.ks
-          xorriso -osirrox on -indev "$ISO" -extract "$KS" /tmp/test.ks 2>/dev/null
-          chmod u+w /tmp/test.ks
+          # Seuls ajouts : les réponses aux écrans de l'installateur (fuseau, compte joueur / gearos)
+          # et la langue fr_CA choisie d'avance. L'écran GearOS « Où installer ? » reste tel quel.
+          cp disk_config/installateur/gearos.ks /tmp/test.ks
           cat >> /tmp/test.ks <<'KSFIN'
           # --- ajouté seulement pour le test automatique ---
-          lang fr_CA.UTF-8
-          keyboard us
           timezone America/Toronto --utc
           rootpw --lock
           user --name=joueur --groups=wheel --password=gearos --plaintext
@@ -139,10 +127,24 @@ jobs:
           systemctl enable gearos-mesures.service
           %end
           KSFIN
+          sed -i 's/^          //' /tmp/test.ks
           VOLID=$(xorriso -indev "$ISO" -pvd_info 2>/dev/null | sed -n "s/^Volume Id *: *//p" | tr -d "'")
-          echo "Kickstart modifié : $KS   Étiquette : $VOLID"
-          xorriso -indev "$ISO" -outdev test.iso -boot_image any replay -volid "$VOLID" \
-            -map /tmp/test.ks "$KS" -commit
+          echo "Étiquette de la clé : $VOLID"
+          # Le menu de la clé de test lit ce fichier de réponses au lieu de celui de l'environnement
+          ARGS=(-map /tmp/test.ks /gearos-test.ks)
+          n=0
+          for f in $(xorriso -indev "$ISO" -find / -name '*.cfg' 2>/dev/null | tr -d "'"); do
+            n=$((n + 1)); c="/tmp/menu-$n.cfg"
+            xorriso -osirrox on -indev "$ISO" -extract "$f" "$c" 2>/dev/null || continue
+            chmod u+w "$c"
+            if grep -q 'inst.ks=file:/gearos.ks' "$c"; then
+              sed -i "s#inst.ks=file:/gearos.ks#inst.ks=hd:LABEL=${VOLID}:/gearos-test.ks gearos.langue=fr_CA#g" "$c"
+              echo "===== $f"; cat "$c"
+              ARGS+=(-map "$c" "$f")
+            fi
+          done
+          (( ${#ARGS[@]} > 3 )) || { echo "::error::menu de démarrage de la clé introuvable"; exit 1; }
+          xorriso -indev "$ISO" -outdev test.iso -boot_image any replay -volid "$VOLID" "${ARGS[@]}" -commit
           ls -la test.iso
 
       - name: Aperçu de la clé USB (sans installer)

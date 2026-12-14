@@ -10,3 +10,4 @@ Containerfile.captures
 captures.toml
 Containerfile.iso
 __pycache__/
+disk_config/installateur/gearos.ks

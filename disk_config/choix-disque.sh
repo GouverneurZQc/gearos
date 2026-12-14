@@ -1,10 +1,13 @@
-# Écran « Où installer GearOS ? » au démarrage de la clé USB (partie %pre de l'installateur).
+# Premiers écrans de la clé USB GearOS (partie %pre de l'installateur) :
+#   1. Langue / Language : choisie AVANT tout le reste, appliquée à l'installateur et au système installé
+#   2. Où installer GearOS ? (à côté de Windows / remplacer / écran avancé)
 # Écrit /tmp/gearos-disque.ks, lu par l'installateur. Rien n'est effacé ici : l'installateur
-# applique ce choix seulement quand on clique « Commencer l'installation ».
+# applique ces choix seulement quand on clique « Commencer l'installation ».
+# Option de démarrage gearos.langue=fr_CA (ou en_US, etc.) : saute l'écran de langue.
 export TERM=linux
 KS=/tmp/gearos-disque.ks
 MIN_GO=40
-echo "# Choix fait à l'écran GearOS" > "$KS"
+echo "# Choix faits aux écrans GearOS" > "$KS"
 
 VT_AVANT=$(fgconsole 2>/dev/null || echo 1)
 retour() { printf '\e]R'; clear; chvt "$VT_AVANT"; }
@@ -14,10 +17,66 @@ chvt 8
 printf '\e]P55a1fd1\e]PDaf5fff\e]P6008fb3\e]PE33ddff'
 V=$'\e[1;35m'; C=$'\e[1;36m'; R=$'\e[1;31m'; G=$'\e[1m'; N=$'\e[0m'
 
-titre() { clear; printf '\n  %sGearOS%s - installation\n\n' "$V" "$N"; }
+L=fr   # langue des écrans texte : fr ou en
+t() { if [[ "$L" == fr ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+titre() { clear; printf '\n  %sGearOS%s - %s\n\n' "$V" "$N" "$(t "installation" "setup")"; }
 go() { echo $(( $1 / 1000000000 )); }
-pause() { printf '\n  Appuie sur Entrée pour continuer... '; read -r _; }
+pause() { printf '\n  %s ' "$(t "Appuie sur Entrée pour continuer..." "Press Enter to continue...")"; read -r _; }
 
+# ---------- 1. Langue ----------
+langue_ks() { # <locale> <clavier console> <clavier graphique>
+    {
+        echo "lang $1.UTF-8"
+        echo "keyboard --vckeymap=$2 --xlayouts='$3'"
+    } >> "$KS"
+}
+choisir_langue() {
+    case "$1" in
+        fr_CA) langue_ks fr_CA ca ca ; L=fr ;;
+        fr_FR) langue_ks fr_FR fr fr ; L=fr ;;
+        en_CA) langue_ks en_CA us us ; L=en ;;
+        en_US) langue_ks en_US us us ; L=en ;;
+        en_GB) langue_ks en_GB gb gb ; L=en ;;
+        es_ES) langue_ks es_ES es es ; L=en ;;
+        es_MX) langue_ks es_MX latam latam ; L=en ;;
+        pt_BR) langue_ks pt_BR br-abnt2 br ; L=en ;;
+        de_DE) langue_ks de_DE de de ; L=en ;;
+        it_IT) langue_ks it_IT it it ; L=en ;;
+        *) return 1 ;;
+    esac
+}
+
+CMD_LANGUE=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^gearos\.langue=//p' | tail -n1)
+if ! { [[ -n "$CMD_LANGUE" ]] && choisir_langue "$CMD_LANGUE"; }; then
+    while true; do
+        clear
+        printf '\n  %sGearOS%s\n\n' "$V" "$N"
+        echo "  Choisis ta langue / Choose your language :"; echo
+        printf '   %s1)%s Français (Canada)\n' "$G" "$N"
+        printf '   %s2)%s Français (France)\n' "$G" "$N"
+        printf '   %s3)%s English (Canada)\n' "$G" "$N"
+        printf '   %s4)%s English (United States)\n' "$G" "$N"
+        printf '   %s5)%s English (United Kingdom)\n' "$G" "$N"
+        printf '   %s6)%s Español (España)\n' "$G" "$N"
+        printf '   %s7)%s Español (México / Latinoamérica)\n' "$G" "$N"
+        printf '   %s8)%s Português (Brasil)\n' "$G" "$N"
+        printf '   %s9)%s Deutsch\n' "$G" "$N"
+        printf '  %s10)%s Italiano\n' "$G" "$N"
+        printf '  %s11)%s Autre langue / Other language (liste complète / full list)\n' "$G" "$N"
+        printf '\n  1-11 : '; read -r n
+        case "$n" in
+            1) choisir_langue fr_CA ;; 2) choisir_langue fr_FR ;; 3) choisir_langue en_CA ;;
+            4) choisir_langue en_US ;; 5) choisir_langue en_GB ;; 6) choisir_langue es_ES ;;
+            7) choisir_langue es_MX ;; 8) choisir_langue pt_BR ;; 9) choisir_langue de_DE ;;
+            10) choisir_langue it_IT ;;
+            11) L=en ;;   # rien d'écrit : l'installateur montre sa liste complète des langues
+            *) continue ;;
+        esac
+        break
+    done
+fi
+
+# ---------- 2. Disque ----------
 # Clé USB d'installation : on ne la propose jamais
 SRC=$(findmnt -no SOURCE /run/initramfs/live 2>/dev/null || findmnt -no SOURCE /run/install/repo 2>/dev/null || true)
 CLE_USB=""
@@ -29,7 +88,7 @@ mapfile -t DISQUES < <(lsblk -dn -b -o NAME,SIZE,TYPE,TRAN,RO -e 1,7,11,251,252 
 
 info_disque() { # nom -> « Modèle 512 Go »
     local m; m=$(lsblk -dn -o MODEL "/dev/$1" 2>/dev/null | sed 's/ *$//')
-    printf '%s %s Go' "${m:-Disque}" "$(go "$(lsblk -dn -b -o SIZE "/dev/$1")")"
+    printf '%s %s %s' "${m:-$(t Disque Disk)}" "$(go "$(lsblk -dn -b -o SIZE "/dev/$1")")" "$(t Go GB)"
 }
 a_windows() { lsblk -n -o FSTYPE "/dev/$1" 2>/dev/null | grep -qiE '^(ntfs|bitlocker)$'; }
 a_bitlocker() { lsblk -n -o FSTYPE "/dev/$1" 2>/dev/null | grep -qi '^bitlocker$'; }
@@ -38,11 +97,13 @@ espace_libre() { # plus grand espace libre du disque, en octets
     if ! sfdisk -d "/dev/$1" >/dev/null 2>&1; then t=$(lsblk -dn -b -o SIZE "/dev/$1"); fi  # disque neuf, vide
     echo "${t:-0}"
 }
+WINTXT="${C}($(t "Windows détecté" "Windows found"))${N}"
 
 if (( ${#DISQUES[@]} == 0 )); then
     titre
-    echo "  Aucun disque interne trouvé automatiquement."
-    echo "  L'installateur va te montrer l'écran avancé pour choisir le disque toi-même."
+    t "  Aucun disque interne trouvé automatiquement." "  No internal disk was found automatically."; echo
+    t "  L'installateur va te montrer l'écran avancé pour choisir le disque toi-même." \
+      "  The installer will show its advanced screen so you can pick the disk yourself."; echo
     pause; retour; exit 0
 fi
 
@@ -50,12 +111,12 @@ DISQUE="${DISQUES[0]}"
 if (( ${#DISQUES[@]} > 1 )); then
     while true; do
         titre
-        echo "  Sur quel disque installer GearOS ?"; echo
+        t "  Sur quel disque installer GearOS ?" "  Which disk should GearOS go on?"; echo; echo
         for i in "${!DISQUES[@]}"; do
-            w=""; a_windows "${DISQUES[$i]}" && w="  ${C}(Windows détecté)${N}"
+            w=""; a_windows "${DISQUES[$i]}" && w="  $WINTXT"
             printf '   %s%d)%s %s%s\n' "$G" $((i + 1)) "$N" "$(info_disque "${DISQUES[$i]}")" "$w"
         done
-        printf '\n  Ton choix (1-%d) : ' "${#DISQUES[@]}"; read -r n
+        printf '\n  %s (1-%d) : ' "$(t "Ton choix" "Your choice")" "${#DISQUES[@]}"; read -r n
         if [[ "$n" =~ ^[0-9]+$ ]] && (( n >= 1 && n <= ${#DISQUES[@]} )); then DISQUE="${DISQUES[$((n - 1))]}"; break; fi
     done
 fi
@@ -65,35 +126,41 @@ LIBRE=$(espace_libre "$DISQUE")
 
 while true; do
     titre
-    printf '  Disque : %s%s%s' "$G" "$(info_disque "$DISQUE")" "$N"
-    (( WIN )) && printf '  %s(Windows détecté)%s' "$C" "$N"
-    printf '\n  Espace libre : %s Go\n\n' "$(go "$LIBRE")"
+    printf '  %s : %s%s%s' "$(t Disque Disk)" "$G" "$(info_disque "$DISQUE")" "$N"
+    (( WIN )) && printf '  %s' "$WINTXT"
+    printf '\n  %s : %s %s\n\n' "$(t "Espace libre" "Free space")" "$(go "$LIBRE")" "$(t Go GB)"
     if (( WIN )); then
-        echo "  Où installer GearOS ?"; echo
-        printf '   %s1)%s À côté de Windows  : garde Windows et tes fichiers. Tu choisis l'"'"'OS à chaque démarrage.\n' "$G" "$N"
-        printf '   %s2)%s Remplacer Windows  : %sEFFACE TOUT le disque%s (Windows, fichiers, jeux).\n' "$G" "$N" "$R" "$N"
+        t "  Où installer GearOS ?" "  Where should GearOS go?"; echo; echo
+        printf '   %s1)%s %s\n' "$G" "$N" "$(t "À côté de Windows  : garde Windows et tes fichiers. Tu choisis l'OS à chaque démarrage." \
+                                              "Next to Windows    : keeps Windows and your files. You pick the OS at each start.")"
+        printf '   %s2)%s %s %s%s%s %s\n' "$G" "$N" "$(t "Remplacer Windows  :" "Replace Windows    :")" "$R" \
+            "$(t "EFFACE TOUT le disque" "ERASES THE WHOLE disk")" "$N" "$(t "(Windows, fichiers, jeux)." "(Windows, files, games).")"
     else
-        echo "  Comment utiliser ce disque ?"; echo
-        printf '   %s1)%s Seulement l'"'"'espace libre : garde ce qui est déjà sur le disque.\n' "$G" "$N"
-        printf '   %s2)%s Tout le disque     : %sEFFACE TOUT%s ce qu'"'"'il contient.\n' "$G" "$N" "$R" "$N"
+        t "  Comment utiliser ce disque ?" "  How should this disk be used?"; echo; echo
+        printf '   %s1)%s %s\n' "$G" "$N" "$(t "Seulement l'espace libre : garde ce qui est déjà sur le disque." \
+                                              "Free space only    : keeps what is already on the disk.")"
+        printf '   %s2)%s %s %s%s%s %s\n' "$G" "$N" "$(t "Tout le disque     :" "Whole disk         :")" "$R" \
+            "$(t "EFFACE TOUT" "ERASES EVERYTHING")" "$N" "$(t "ce qu'il contient." "on it.")"
     fi
-    printf '   %s3)%s Je choisis moi-même (écran avancé de l'"'"'installateur)\n' "$G" "$N"
-    printf '\n  Ton choix (1, 2 ou 3) : '; read -r CHOIX
+    printf '   %s3)%s %s\n' "$G" "$N" "$(t "Je choisis moi-même (écran avancé de l'installateur)" "I'll choose myself (installer's advanced screen)")"
+    printf '\n  %s (1, 2, 3) : ' "$(t "Ton choix" "Your choice")"; read -r CHOIX
 
     case "$CHOIX" in
     1)
         if (( LIBRE < MIN_GO * 1000000000 )); then
             titre
-            printf '  %sPas assez d'"'"'espace libre%s : %s Go libres, il en faut au moins %d.\n\n' "$R" "$N" "$(go "$LIBRE")" "$MIN_GO"
+            printf '  %s%s%s : %s %s, %s %d.\n\n' "$R" "$(t "Pas assez d'espace libre" "Not enough free space")" "$N" "$(go "$LIBRE")" \
+                "$(t "Go libres" "GB free")" "$(t "il en faut au moins" "at least needed:")" "$MIN_GO"
             if (( WIN )); then
-                echo "  Fais de la place à partir de Windows, c'est le plus sûr :"
-                echo "   1. Redémarre dans Windows."
-                echo "   2. Clic droit sur le bouton Démarrer → Gestion des disques."
-                echo "   3. Clic droit sur C: → Réduire le volume → au moins 60000 Mo → Réduire."
-                echo "   4. Redémarre sur la clé USB GearOS."
-                a_bitlocker "$DISQUE" && printf '\n  %sWindows est chiffré (BitLocker)%s : garde ta clé de récupération BitLocker à portée de main.\n' "$C" "$N"
+                t "  Fais de la place à partir de Windows, c'est le plus sûr :" "  Make room from Windows, it's the safest way:"; echo
+                t "   1. Redémarre dans Windows." "   1. Restart into Windows."; echo
+                t "   2. Clic droit sur le bouton Démarrer → Gestion des disques." "   2. Right-click the Start button → Disk Management."; echo
+                t "   3. Clic droit sur C: → Réduire le volume → au moins 60000 Mo → Réduire." "   3. Right-click C: → Shrink Volume → at least 60000 MB → Shrink."; echo
+                t "   4. Redémarre sur la clé USB GearOS." "   4. Restart from the GearOS USB stick."; echo
+                a_bitlocker "$DISQUE" && printf '\n  %s%s%s %s\n' "$C" "$(t "Windows est chiffré (BitLocker) :" "Windows is encrypted (BitLocker):")" "$N" \
+                    "$(t "garde ta clé de récupération BitLocker à portée de main." "keep your BitLocker recovery key handy.")"
             fi
-            printf '\n  Écris R pour redémarrer maintenant, ou Entrée pour revenir au choix : '; read -r r
+            printf '\n  %s ' "$(t "Écris R pour redémarrer maintenant, ou Entrée pour revenir au choix :" "Type R to restart now, or Enter to go back:")"; read -r r
             if [[ "${r,,}" == "r" ]]; then reboot; sleep 30; fi
             continue
         fi
@@ -102,33 +169,35 @@ while true; do
             echo "autopart --type=btrfs --noswap"
         } >> "$KS"
         titre
-        printf '  %sOK : GearOS s'"'"'installera dans l'"'"'espace libre%s. Ce qui est déjà sur le disque reste là.\n' "$G" "$N"
-        (( WIN )) && echo "  Au démarrage du PC, un menu te laissera choisir GearOS ou Windows."
+        printf '  %s%s%s %s\n' "$G" "$(t "OK : GearOS s'installera dans l'espace libre." "OK: GearOS will go in the free space.")" "$N" \
+            "$(t "Ce qui est déjà sur le disque reste là." "What is already on the disk stays.")"
+        (( WIN )) && { t "  Au démarrage du PC, un menu te laissera choisir GearOS ou Windows." "  When the PC starts, a menu will let you pick GearOS or Windows."; echo; }
         break ;;
     2)
+        MOT=$(t EFFACER ERASE)
         titre
-        printf '  %sATTENTION%s : tout le disque %s sera effacé.\n' "$R" "$N" "$(info_disque "$DISQUE")"
-        (( WIN )) && echo "  Windows, tes fichiers, tes photos et tes jeux sur ce disque seront perdus."
-        printf '\n  Pour confirmer, écris %sEFFACER%s (ou Entrée pour revenir) : ' "$G" "$N"; read -r ok
-        [[ "$ok" == "EFFACER" || "$ok" == "effacer" ]] || continue
+        printf '  %s%s%s : %s %s\n' "$R" "$(t ATTENTION WARNING)" "$N" "$(t "tout ce disque sera effacé :" "this whole disk will be erased:")" "$(info_disque "$DISQUE")"
+        (( WIN )) && { t "  Windows, tes fichiers, tes photos et tes jeux sur ce disque seront perdus." "  Windows, your files, photos and games on this disk will be lost."; echo; }
+        printf '\n  %s %s%s%s %s ' "$(t "Pour confirmer, écris" "To confirm, type")" "$G" "$MOT" "$N" "$(t "(ou Entrée pour revenir) :" "(or Enter to go back):")"; read -r ok
+        [[ "${ok^^}" == "$MOT" ]] || continue
         {
             echo "ignoredisk --only-use=${DISQUE}"
             echo "clearpart --all --initlabel --drives=${DISQUE} --disklabel=gpt"
             echo "autopart --type=btrfs --noswap"
         } >> "$KS"
         titre
-        printf '  %sOK : GearOS prendra tout le disque.%s\n' "$G" "$N"
+        printf '  %s%s%s\n' "$G" "$(t "OK : GearOS prendra tout le disque." "OK: GearOS will take the whole disk.")" "$N"
         break ;;
     3)
         titre
-        echo "  OK : l'installateur va te montrer l'écran « Destination de l'installation »."
+        t "  OK : l'installateur va te montrer l'écran « Destination de l'installation »." "  OK: the installer will show its « Installation Destination » screen."; echo
         break ;;
     esac
 done
 
 echo
-echo "  Rien n'est encore écrit sur le disque. L'installateur va maintenant te demander"
-echo "  ta langue, ton fuseau horaire et ton nom d'utilisateur. Le disque est modifié seulement"
-echo "  quand tu cliques « Commencer l'installation »."
+t "  Rien n'est encore écrit sur le disque. L'installateur va maintenant te demander" "  Nothing is written to the disk yet. The installer will now ask for"; echo
+t "  ton fuseau horaire et ton nom d'utilisateur. Le disque est modifié seulement" "  your time zone and user name. The disk is changed only"; echo
+t "  quand tu cliques « Commencer l'installation »." "  when you click « Begin Installation »."; echo
 pause
 retour

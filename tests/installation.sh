@@ -124,6 +124,11 @@ if r=$(attendre 900 "02-ecran-choix" choix); then
 else
     note "ÉCHEC : écran de choix jamais affiché"; arreter; exit 1
 fi
+if [[ "$MODE" == "apercu" ]]; then
+    # Clé telle que donnée aux gens : le 1er écran est « Choisis ta langue » -> 1) Français (Canada)
+    note "1er écran : choix de la langue"
+    ecrire "1"; touche ret; sleep 3; snap "03-langue-choisie"
+fi
 if [[ "$MODE" == "remplacer" ]]; then
     ecrire "2"; touche ret; sleep 3; snap "03-confirmation"
     ecrire "EFFACER"; touche ret; sleep 3; snap "04-choix-fait"
