@@ -25,7 +25,7 @@ jobs:
   installation:
     name: Clé USB GearOS, installée deux fois
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04  # 26.04 bloque un montage dont le fabricant de clé USB a besoin
     timeout-minutes: 300
     permissions:
       contents: write   # pour publier les résultats dans la branche « tests-installation »
