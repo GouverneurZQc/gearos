@@ -142,10 +142,23 @@ if [[ "$MODE" == "apercu" ]]; then
     arreter; rm -f "$DISQUE"; note "Fin de l'aperçu"; exit 0
 fi
 DEBUT=$(date +%s)
-if r=$(attendre 3600 "05-apres-installation" bleu connexion); then
-    note "Installation terminée et redémarrage en $(( $(date +%s) - DEBUT )) s"
+# La version de test éteint le PC à la fin de l'installation (comme quand on retire la clé USB
+# avant de redémarrer). Une capture par minute pour suivre la progression.
+t=0
+while kill -0 "$QEMU_PID" 2>/dev/null && (( t < 3600 )); do
+    sleep 30; t=$((t + 30))
+    (( t % 60 == 0 )) && snap "05-installation-$(printf %04d $t)s" >/dev/null
+done
+if kill -0 "$QEMU_PID" 2>/dev/null; then
+    note "ÉCHEC : installation pas finie après 1 h"; snap "05-installation-ECHEC"; arreter; exit 1
+fi
+note "Installation terminée en $(( $(date +%s) - DEBUT )) s (machine virtuelle)"
+# Clé USB retirée : le PC démarre sur son disque
+demarrer
+if r=$(attendre 900 "05-apres-installation" bleu connexion); then
+    note "Premier démarrage du disque : écran affiché après ${r#* } s"
 else
-    note "ÉCHEC : rien après l'installation (ni écran bleu de clé, ni GearOS)"; arreter; exit 1
+    note "ÉCHEC : rien au démarrage du disque (ni écran bleu de clé, ni GearOS)"; arreter; exit 1
 fi
 if [[ "${r%% *}" == "bleu" ]]; then
     note "Écran bleu « clé Secure Boot » affiché au premier redémarrage"

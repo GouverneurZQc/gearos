@@ -23,3 +23,32 @@ if [[ -n "$REF" && "$REF" != "@IMAGE_REF@" ]]; then
     bootc switch --mutate-in-place --transport registry "$REF" || true
 fi
 %end
+
+%post --nochroot --interpreter=/usr/bin/bash --log=/tmp/gearos-demarrage.log
+# Le PC doit démarrer sur GearOS même si la clé USB reste branchée : on vérifie que le
+# micrologiciel (UEFI) a bien une entrée « GearOS » vers le disque installé, sinon on l'ajoute.
+[[ -d /sys/firmware/efi ]] || exit 0
+command -v efibootmgr >/dev/null || exit 0
+DISQUE=$(sed -n 's/^ignoredisk --only-use=//p' /tmp/gearos-disque.ks | head -n1)
+[[ -n "$DISQUE" ]] || DISQUE=$(lsblk -no PKNAME "$(findmnt -no SOURCE /mnt/sysroot 2>/dev/null)" 2>/dev/null | head -n1)
+[[ -n "$DISQUE" ]] || exit 0
+efibootmgr -v || true
+ESP=$(lsblk -lnpo NAME,PARTTYPE "/dev/$DISQUE" | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1; exit }')
+[[ -n "$ESP" ]] || exit 0
+mkdir -p /tmp/esp-gearos
+mount -o ro "$ESP" /tmp/esp-gearos || exit 0
+CHARGEUR=""
+for f in EFI/fedora/shimx64.efi EFI/fedora/grubx64.efi; do
+    [[ -f "/tmp/esp-gearos/$f" ]] && { CHARGEUR="$f"; break; }
+done
+ls -R /tmp/esp-gearos/EFI | head -n 40
+umount /tmp/esp-gearos
+[[ -n "$CHARGEUR" ]] || exit 0
+PART=$(cat "/sys/class/block/$(basename "$ESP")/partition")
+if efibootmgr -v | grep -i "$(lsblk -no PARTUUID "$ESP")" | grep -qi "${CHARGEUR##*/}"; then
+    echo "Entrée de démarrage déjà présente"
+else
+    efibootmgr -c -d "/dev/$DISQUE" -p "$PART" -L "GearOS" -l "\\${CHARGEUR//\//\\}"
+fi
+efibootmgr -v || true
+%end

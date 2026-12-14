@@ -111,7 +111,7 @@ jobs:
           timezone America/Toronto --utc
           rootpw --lock
           user --name=joueur --groups=wheel --password=gearos --plaintext
-          reboot
+          poweroff
           %post
           # Mesures pour le test : mémoire au repos et temps de démarrage, 2 min après chaque démarrage
           cat > /etc/systemd/system/gearos-mesures.service <<'UNITE'
