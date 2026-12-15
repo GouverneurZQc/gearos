@@ -60,6 +60,30 @@ PY
     grep -A2 '^\[Colors:Window\]' "$cible"
 done
 
+# Au démarrage de la session, Plasma recopie les réglages du thème global (look-and-feel) dans
+# ~/.config/kdedefaults, qui passe AVANT /etc/xdg. Le schéma de couleurs doit donc aussi être
+# celui de GearOS dans chaque thème global installé.
+for d in /usr/share/plasma/look-and-feel/*/contents/defaults; do
+    [[ -f "$d" ]] || continue
+    if grep -q '^ColorScheme=' "$d"; then
+        sed -i -E 's/^ColorScheme=.*/ColorScheme=GearOSNeon/' "$d"
+    else
+        python3 - "$d" <<'PY'
+import sys, configparser
+f = sys.argv[1]
+c = configparser.RawConfigParser(strict=False, interpolation=None)
+c.optionxform = str
+c.read(f, encoding="utf-8")
+sec = "kdeglobals][General"
+if not c.has_section(sec): c.add_section(sec)
+c.set(sec, "ColorScheme", "GearOSNeon")
+with open(f, "w", encoding="utf-8") as s:
+    c.write(s, space_around_delimiters=False)
+PY
+    fi
+    echo "== $d"; grep -n 'ColorScheme' "$d"
+done
+
 # ---------- 2. Verre : flou fort derrière les panneaux, menus et fenêtres translucides ----------
 kr=/etc/xdg/kwinrc
 touch "$kr"
