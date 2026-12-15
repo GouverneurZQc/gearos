@@ -186,12 +186,12 @@ DEBUT=$(date +%s)
 # La version de test éteint le PC à la fin de l'installation (comme quand on retire la clé USB
 # avant de redémarrer). Une capture par minute pour suivre la progression.
 t=0
-while kill -0 "$QEMU_PID" 2>/dev/null && (( t < 3600 )); do
+while kill -0 "$QEMU_PID" 2>/dev/null && (( t < 2100 )); do
     sleep 30; t=$((t + 30))
     (( t % 60 == 0 )) && snap "05-installation-$(printf %04d $t)s" >/dev/null
 done
 if kill -0 "$QEMU_PID" 2>/dev/null; then
-    note "ÉCHEC : installation pas finie après 1 h"; snap "05-installation-ECHEC"; arreter; exit 1
+    note "ÉCHEC : installation pas finie après 35 min"; snap "05-installation-ECHEC"; arreter; exit 1
 fi
 note "Installation terminée en $(( $(date +%s) - DEBUT )) s (machine virtuelle)"
 # Clé USB retirée : le PC démarre sur son disque

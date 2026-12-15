@@ -133,6 +133,15 @@ if [[ -n "$CLE_USB" && "${SRC_ETIQ^^}" == "GEARDATA" ]]; then
             2) reboot; sleep 30 ;;
         esac
     done
+    # L'installateur protège TOUT le disque d'où il a démarré (pensé pour une clé USB), ce qui
+    # empêcherait d'utiliser son espace libre. On lui présente plutôt GEARDATA comme une « source
+    # d'installation » : seule cette partition est alors protégée, le reste du disque reste utilisable.
+    if findmnt /run/initramfs/live >/dev/null 2>&1; then
+        mkdir -p /run/install/repo
+        if mount --bind /run/initramfs/live /run/install/repo; then
+            umount -l /run/initramfs/live || true
+        fi
+    fi
     {
         echo "ignoredisk --only-use=${DISQUE}"
         echo "autopart --type=btrfs --noswap"
