@@ -34,12 +34,12 @@ jobs:
           path: iso
       - name: Contenu
         run: |
-          set -euo pipefail
+          set -eu
           sudo apt-get update -qq && sudo apt-get install -y -qq xorriso >/dev/null
           ISO=$(find iso -name '*.iso' | head -n1); ls -la "$ISO"
           xorriso -indev "$ISO" -pvd_info 2>/dev/null | grep -iE 'volume id|volume set'
           echo "===== fichiers (plus de 1 Mo, et tout ce qui est sous EFI/boot)"
-          xorriso -indev "$ISO" -find / -type f -exec lsdl 2>/dev/null | awk '$5 > 1000000 || /EFI|boot|BOOT|grub/' | head -200
+          xorriso -indev "$ISO" -find / -type f -exec lsdl 2>/dev/null | grep -v i386-pc | awk '$5 > 1000000 || /EFI|BOOT|grub\.cfg|images|isolinux/' || true
           echo "===== nombre de fichiers"; xorriso -indev "$ISO" -find / -type f 2>/dev/null | wc -l
           mkdir -p x
           for f in /EFI/BOOT/grub.cfg /boot/grub2/grub.cfg /EFI/fedora/grub.cfg; do
