@@ -9,6 +9,6 @@ grub2:
     - name: "Try GearOS (English)"
       linux: "${kernelpath} ${root} rd.live.image enforcing=0 gearos.langue=en_US quiet rhgb"
       initrd: "${initrdpath}"
-    - name: "Essayer GearOS (mode graphique simple, si l'écran reste noir)"
+    - name: "Essayer GearOS (mode graphique simple, écran noir)"
       linux: "${kernelpath} ${root} rd.live.image enforcing=0 gearos.langue=fr_CA nomodeset"
       initrd: "${initrdpath}"

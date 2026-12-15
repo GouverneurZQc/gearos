@@ -6,6 +6,6 @@ grub2:
     - name: "Installer GearOS"
       linux: "${kernelpath} ${root} inst.ks=file:/gearos.ks inst.graphical rhgb quiet"
       initrd: "${initrdpath}"
-    - name: "Installer GearOS (mode graphique simple, si l'écran reste noir)"
+    - name: "Installer GearOS (mode graphique simple, écran noir)"
       linux: "${kernelpath} ${root} inst.ks=file:/gearos.ks inst.graphical nomodeset"
       initrd: "${initrdpath}"
