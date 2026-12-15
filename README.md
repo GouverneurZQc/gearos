@@ -59,18 +59,36 @@ Choisis celle qui fit avec ta carte graphique :
 
 ## Faire la clé USB
 
-Sur Windows : télécharge l'ISO de la bonne édition, puis écris-la sur une clé USB de 16 Go ou plus
-avec **Fedora Media Writer** ou **Rufus** (mode « DD » si Rufus le demande). La clé est effacée.
+Sur Windows : télécharge l'ISO, puis écris-la sur une clé USB de 16 Go ou plus
+avec **Rufus** (choisis le mode « DD » quand il le demande) ou **balenaEtcher**. La clé est effacée.
+
+Il y a deux sortes de clés :
+
+- **Clé d'installation** (`GearOS-installation.iso`) : une seule pour tous les PC (AMD, Intel, NVIDIA).
+- **Clé d'essai** (`GearOS-Essai-*.iso`) : démarre GearOS sans rien toucher au disque. Prends celle qui va avec ta carte graphique
+  (NVIDIA-RTX pour RTX et GTX 16xx, NVIDIA-GTX pour GTX 900/10xx, AMD-Intel sinon).
+  **Secure Boot doit être désactivé dans le BIOS** pour la clé d'essai.
 
 ## Installer sur un PC
 
-1. Branche la clé, redémarre, choisis la clé dans le menu de démarrage (souvent F12, F11 ou Échap).
-2. Suis l'installateur : langue, disque, compte utilisateur.
-3. Après l'installation, au premier démarrage, les applis de `flatpaks.list` s'installent toutes seules (il faut Internet).
+Avant : fais une copie de tes fichiers importants. Si Windows utilise BitLocker, note ta clé de récupération
+(aka.ms/myrecoverykey) : le BIOS peut la demander après l'installation.
 
-**Secure Boot :** désactive-le dans le BIOS avant d'installer. Ensuite, pour le réactiver,
-ouvre un terminal et tape `ujust enroll-secure-boot-key` (mot de passe : `universalblue`),
-réactive Secure Boot dans le BIOS, puis au redémarrage choisis **Enroll MOK** et entre le même mot de passe.
+1. Branche la clé, redémarre, choisis la clé dans le menu de démarrage (souvent F12, F11, F8 ou Échap).
+2. Choisis ta langue, puis **1) À côté de Windows** ou **2) Remplacer Windows**.
+   « Remplacer » efface **tout le disque** (Windows et tous les fichiers) : il faut taper EFFACER pour confirmer.
+3. L'installation se fait toute seule (environ 10 à 20 minutes), puis le PC redémarre. Retire la clé.
+4. **Écran bleu « Perform MOK management »** (seulement si Secure Boot est activé, au premier redémarrage) :
+   c'est le PC qui demande d'accepter la clé de GearOS. Il est en anglais et il faut le faire dans les 5 minutes :
+   - flèche du bas sur **Enroll MOK**, Entrée
+   - **Continue**, Entrée
+   - **Yes**, Entrée
+   - mot de passe : `gearos` (rien ne s'affiche quand tu tapes), Entrée
+   - **Reboot**, Entrée
+   Si l'écran disparaît avant la fin, redémarre le PC : il revient.
+   Si tu choisis **Continue boot** par erreur, GearOS ne démarre pas : redémarre et recommence.
+5. Au premier démarrage, crée ton compte. Les applis s'installent toutes seules (il faut Internet).
+6. Avec « À côté de Windows », le menu au démarrage permet de choisir GearOS ou Windows.
 
 ## Mises à jour
 
