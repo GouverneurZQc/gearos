@@ -304,7 +304,10 @@ if [[ "$MODE" == "portable" ]]; then
     sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LOOP" | sed 's/^/   /' >> "$RES"
     APRES=$(sudo sfdisk -d "$LOOP" | grep '^/dev' | sed 's/^[^:]*://')
     MANQUE=0
-    while IFS= read -r l; do grep -qxF "$l" <<<"$APRES" || { MANQUE=1; note "   changée ou disparue : $l"
+    # Le nom GPT de la partition EFI (« EFI system partition » → « EFI System Partition ») peut changer de
+    # majuscules : Windows ne s'en sert pas. On compare sans tenir compte de la casse du nom.
+    APRES_CMP=$(sed 's/start= */start=/; s/name="[^"]*"/\L&/' <<<"$APRES")
+    while IFS= read -r l; do lc=$(sed 's/start= */start=/; s/name="[^"]*"/\L&/' <<<"$l"); grep -qxF "$lc" <<<"$APRES_CMP" || { MANQUE=1; note "   changée ou disparue : $l"
         debut=$(grep -o 'start= *[0-9]*' <<<"$l" | tr -d ' '); note "   maintenant          : $(grep -F "$debut," <<<"$(sed 's/start= */start=/' <<<"$APRES")" || echo absente)"; }; done <<<"$WIN_PARTS_AVANT"
     (( MANQUE == 0 )) && note "OK : les 6 partitions d'avant (Windows, EFI, récupération, GEARBOOT, GEARDATA) sont identiques" \
         || note "ÉCHEC : une partition d'avant a changé"
