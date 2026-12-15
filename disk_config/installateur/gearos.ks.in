@@ -24,6 +24,27 @@ if [[ -n "$REF" && "$REF" != "@IMAGE_REF@" ]]; then
 fi
 %end
 
+%post --nochroot --interpreter=/usr/bin/bash --log=/tmp/gearos-cle-secure-boot.log
+# Secure Boot (pour vrai) : le noyau de GearOS est signé par la clé de Universal Blue, que le PC ne connaît pas.
+# Sans elle, le PC refuse de démarrer GearOS et revient au menu. On demande donc au micrologiciel d'ajouter
+# la clé : l'écran bleu (MokManager) apparaît au 1er redémarrage, mot de passe : gearos.
+# Fait ici, depuis l'installateur (où les variables EFI sont accessibles), pas dans le système installé.
+[[ -d /sys/firmware/efi ]] || exit 0
+command -v mokutil >/dev/null || { echo "mokutil absent"; exit 0; }
+CLE=$(find /mnt/sysroot/ostree/deploy -path '*/etc/pki/akmods/certs/akmods-ublue.der' 2>/dev/null | head -n1)
+[[ -n "$CLE" ]] || CLE=$(find /mnt/sysroot -maxdepth 6 -path '*/pki/akmods/certs/akmods-ublue.der' 2>/dev/null | head -n1)
+echo "Clé : ${CLE:-introuvable}"
+[[ -n "$CLE" ]] || exit 0
+mokutil --sb-state || true
+if mokutil --test-key "$CLE" 2>&1 | grep -qi 'already enrolled'; then
+    echo "Clé déjà connue du PC"
+    exit 0
+fi
+mokutil --timeout -1 || true
+printf 'gearos\ngearos\n' | mokutil --import "$CLE" || echo "mokutil --import a échoué"
+mokutil --list-new | head -n 5 || true
+%end
+
 %post --nochroot --interpreter=/usr/bin/bash --log=/tmp/gearos-demarrage.log
 # Le PC doit démarrer sur GearOS même si la clé USB reste branchée : on vérifie que le
 # micrologiciel (UEFI) a bien une entrée « GearOS » vers le disque installé, sinon on l'ajoute.

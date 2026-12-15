@@ -20,6 +20,7 @@ RUN dnf5 install -qy \
         langpacks-fr \
         kbd \
         efibootmgr \
+        mokutil \
         xorrisofs \
         squashfs-tools \
         jq && \
