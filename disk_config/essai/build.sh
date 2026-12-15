@@ -17,7 +17,8 @@ if [[ -x /usr/libexec/os-jeu-flatpaks ]]; then
 fi
 
 # 2. Démarrage depuis la clé : initramfs « live » (le système vient d'un fichier squashfs sur la clé)
-dnf5 install -y dracut-live livesys-scripts grub2-efi-x64-cdboot
+# xorrisofs et squashfs-tools : image-builder fabrique l'ISO avec les outils de ce système-ci
+dnf5 install -y dracut-live livesys-scripts grub2-efi-x64-cdboot xorrisofs squashfs-tools
 kernel=$(kernel-install list --json pretty | jq -r '.[] | select(.has_kernel == true) | .version' | head -n1)
 DRACUT_NO_XATTR=1 dracut -v --force --reproducible --no-hostonly --zstd \
     --add "dmsquash-live" \
