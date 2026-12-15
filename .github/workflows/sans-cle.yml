@@ -1,0 +1,189 @@
+---
+name: Installer sans clé USB (préparer et tester)
+
+# Prépare l'installation de GearOS SANS clé USB : l'installateur copié sur deux partitions
+# d'un disque de l'ordinateur (GEARBOOT en FAT32, GEARDATA en exFAT), puis l'essaie dans une
+# machine virtuelle avec deux disques (Windows + « F: ») et Secure Boot activé.
+# Fichiers à copier : artefact « gearos-sans-cle ». Résultats : branche « tests-sans-cle ».
+on:
+  workflow_dispatch:
+
+env:
+  IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
+
+concurrency:
+  group: sans-cle
+  cancel-in-progress: false
+
+jobs:
+  sans-cle:
+    name: Installateur sur un disque interne, essayé
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: write   # pour publier les résultats dans la branche « tests-sans-cle »
+      packages: read
+
+    steps:
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+        with:
+          remove-codeql: true
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Outils (QEMU, NTFS, exFAT, ISO)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf socat ntfs-3g dosfstools exfatprogs xorriso fdisk python3-pil
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          df -h /
+
+      - name: Bâtir la clé USB d'installation (comme celle qu'on donne aux gens)
+        id: bib
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BASE_NAME=$(grep -E '^IMAGE_NAME=' image-template.env | cut -d= -f2 | tr -d '"')
+          IMAGE="${IMAGE_REGISTRY,,}/${BASE_NAME,,}:latest"
+          bash disk_config/preparer-iso.sh "${IMAGE}"
+          echo "${TOKEN}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo podman pull "${IMAGE}"
+          FEDORA=$(sudo podman run --rm "${IMAGE}" sh -c '. /usr/lib/os-release; echo $VERSION_ID')
+          echo "GearOS basé sur Fedora ${FEDORA}"
+          # 1) L'environnement d'installation : Fedora + Anaconda + nos écrans (langue, disque)
+          sudo podman build --security-opt label=disable \
+            --build-arg BASE="quay.io/fedora/fedora-bootc:${FEDORA}" \
+            -t localhost/gearos-installateur:latest disk_config/installateur
+          # 2) image-builder met cet environnement sur l'ISO, avec GearOS copié dessus (installe sans Internet)
+          IB=ghcr.io/osbuild/image-builder-cli:latest
+          sudo podman pull "$IB"
+          sudo podman run --rm --privileged "$IB" list 2>/dev/null | grep -i iso || true
+          mkdir -p output
+          TYPE=generic-iso
+          for essai in generic-iso bootc-generic-iso; do
+            TYPE=$essai
+            if sudo podman run --rm --privileged \
+              --security-opt label=type:unconfined_t \
+              -v ./output:/output \
+              -v /var/lib/containers/storage:/var/lib/containers/storage \
+              "$IB" build --bootc-ref localhost/gearos-installateur:latest \
+              --bootc-installer-payload-ref "${IMAGE}" \
+              --bootc-default-fs btrfs --output-dir /output "$essai" 2>&1 | tee /tmp/ib.log; then
+              break
+            fi
+            grep -qiE 'unknown|not supported|no such' /tmp/ib.log || exit 1
+          done
+          echo "Type d'image : $TYPE"
+          echo "output-directory=$PWD/output" >> "$GITHUB_OUTPUT"
+          find output -maxdepth 3 | head -n 20
+          find output -name '*.iso' | grep -q . || exit 1
+
+      - name: Taille de l'ISO
+        run: |
+          set -euo pipefail
+          sudo chown -R "$(id -u):$(id -g)" "${{ steps.bib.outputs.output-directory }}"
+          ISO=$(find "${{ steps.bib.outputs.output-directory }}" -name '*.iso' | head -n1)
+          ls -la "$(dirname "$ISO")"
+          mkdir -p resultats
+          echo "Taille de la clé USB d'installation (ISO) : $(du -h "$ISO" | cut -f1) ($(stat -c %s "$ISO") octets)" | tee resultats/taille-iso.txt
+          echo "ISO=${ISO}" >> "${GITHUB_ENV}"
+          sudo podman rmi -a -f || true
+
+      - name: Version de test de la clé (réponses automatiques)
+        run: |
+          set -euo pipefail
+          # Seuls ajouts : les réponses aux écrans de l'installateur (fuseau, compte joueur / gearos)
+          # et la langue fr_CA choisie d'avance. L'écran GearOS « Où installer ? » reste tel quel.
+          cp disk_config/installateur/gearos.ks /tmp/test.ks
+          cat >> /tmp/test.ks <<'KSFIN'
+          # --- ajouté seulement pour le test automatique ---
+          timezone America/Toronto --utc
+          rootpw --lock
+          user --name=joueur --groups=wheel --password=gearos --plaintext
+          poweroff
+          %post
+          # Mesures pour le test : mémoire au repos et temps de démarrage, 2 min après chaque démarrage
+          cat > /etc/systemd/system/gearos-mesures.service <<'UNITE'
+          [Unit]
+          Description=Mesures du test GearOS
+          After=graphical.target
+          [Service]
+          Type=simple
+          ExecStart=/usr/bin/bash -c 'sleep 120; { echo "--- $$(date)"; uptime; free -m; systemd-analyze; systemd-analyze blame | head -n 12; df -h / /var; ps -eo rss,comm --sort=-rss | head -n 12; } >> /var/log/gearos-mesures.txt 2>&1'
+          [Install]
+          WantedBy=graphical.target
+          UNITE
+          systemctl enable gearos-mesures.service
+          %end
+          KSFIN
+          sed -i 's/^          //' /tmp/test.ks
+          VOLID=$(xorriso -indev "$ISO" -pvd_info 2>/dev/null | sed -n "s/^Volume Id *: *//p" | tr -d "'")
+          echo "Étiquette de la clé : $VOLID"
+          # Le menu de la clé de test lit ce fichier de réponses au lieu de celui de l'environnement
+          ARGS=(-map /tmp/test.ks /gearos-test.ks)
+          n=0
+          for f in $(xorriso -indev "$ISO" -find / -name '*.cfg' 2>/dev/null | tr -d "'"); do
+            n=$((n + 1)); c="/tmp/menu-$n.cfg"
+            xorriso -osirrox on -indev "$ISO" -extract "$f" "$c" 2>/dev/null || continue
+            chmod u+w "$c"
+            if grep -q 'inst.ks=file:/gearos.ks' "$c"; then
+              sed -i "s#inst.ks=file:/gearos.ks#inst.ks=hd:LABEL=${VOLID}:/gearos-test.ks gearos.langue=fr_CA#g" "$c"
+              echo "===== $f"; cat "$c"
+              ARGS+=(-map "$c" "$f")
+            fi
+          done
+          (( ${#ARGS[@]} > 3 )) || { echo "::error::menu de démarrage de la clé introuvable"; exit 1; }
+          xorriso -indev "$ISO" -outdev test.iso -boot_image any replay -volid "$VOLID" "${ARGS[@]}" -commit
+          ls -la test.iso
+
+      - name: Fichiers à copier sur le disque (GEARBOOT, GEARDATA)
+        run: |
+          set -euo pipefail
+          bash disk_config/sans-cle/preparer.sh "$ISO" "$PWD/gearos-sans-cle"
+          # Version de test : mêmes fichiers, réponses automatiques lues sur GEARBOOT
+          bash disk_config/sans-cle/preparer.sh "$ISO" /tmp/sans-cle-test \
+            "inst.ks=hd:LABEL=GEARBOOT:/gearos-test.ks gearos.langue=fr_CA"
+          cp /tmp/test.ks /tmp/sans-cle-test/GEARBOOT/gearos-test.ks
+          rm -f test.iso
+          df -h /
+
+      - name: Téléverser les fichiers à copier (gearos-sans-cle)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gearos-sans-cle
+          path: gearos-sans-cle
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Installer sans clé USB (disque F:, machine virtuelle)
+        run: |
+          rm -f "$ISO"
+          bash tests/installation.sh /tmp/sans-cle-test sans-cle resultats/sans-cle || true
+
+      - name: Résumé
+        if: always()
+        run: |
+          mkdir -p resultats
+          for f in resultats/taille-iso.txt resultats/*/resultats.txt; do echo "===== $f"; cat "$f" 2>/dev/null || echo "(absent)"; done | tee resultats/RESUME.txt
+          if grep -q 'ÉCHEC' resultats/RESUME.txt; then echo "::warning::au moins un test a échoué"; fi
+
+      - name: Publier les résultats dans la branche « tests-sans-cle »
+        if: always()
+        run: |
+          set -euo pipefail
+          [[ -d resultats ]] || exit 0
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub
+          git init -q -b tests-sans-cle
+          cp -r "${GITHUB_WORKSPACE}"/resultats/* .
+          find . -name 'console-*.log' -size +5M -delete
+          git add -A
+          git commit -q -m "Test de l'installation sans clé USB (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" tests-sans-cle

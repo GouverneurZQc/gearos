@@ -1,6 +1,10 @@
 #!/usr/bin/bash
 # Teste l'installateur GearOS dans une machine virtuelle, comme sur un portable avec Windows.
 # Usage : tests/installation.sh <iso> <cote|remplacer|apercu> <dossier-résultats>
+#         tests/installation.sh <dossier-sans-cle> sans-cle <dossier-résultats>
+#  sans-cle : pas de clé USB. L'installateur est copié sur un 2e disque (« F: ») dans deux partitions
+#  GEARBOOT (FAT32) et GEARDATA (exFAT), à côté d'une partition de fichiers. GearOS doit aller
+#  seulement dans l'espace libre de ce 2e disque ; le disque de Windows ne doit pas changer.
 #  1. Disque de 128 Go avec un faux Windows (partition EFI de Windows, partition NTFS avec des fichiers)
 #     et de l'espace libre, comme après « Réduire le volume » dans Windows.
 #  2. Démarre la clé USB, répond à l'écran GearOS (1 = à côté, 2 = remplacer), installe.
@@ -40,7 +44,36 @@ SOMME_AVANT=$(sudo sha256sum "$M/Users/David/Pictures/photo-vacances.jpg" | cut 
 sudo umount "$M"
 note "Disque avant : $(sudo sfdisk -l "$LOOP" | grep -E '^/dev' | wc -l) partitions (EFI, réservée, Windows NTFS 50 Go, récupération), espace libre ~77 Go"
 sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
+WIN_TABLE_AVANT=$(sudo sfdisk -d "$LOOP" | grep -v '^device\|^label-id' )
 sudo losetup -d "$LOOP"
+
+# ---------- Sans clé USB : 2e disque « F: » avec l'installateur copié dessus ----------
+DISQUE_F="/tmp/disque-f-${MODE}.raw"
+if [[ "$MODE" == "sans-cle" ]]; then
+    rm -f "$DISQUE_F"; truncate -s 128G "$DISQUE_F"
+    # Comme fait dans Gestion des disques : volume F: supprimé, GEARBOOT FAT32 1 Go, GEARDATA exFAT 8 Go.
+    # Une partition de fichiers reste sur le même disque (pire cas : E: sur le même disque que F:).
+    sfdisk "$DISQUE_F" <<'P'
+label: gpt
+size=16MiB, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, name="Microsoft reserved partition"
+size=20GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+size=1GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+size=8GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+P
+    LF=$(sudo losetup -fP --show "$DISQUE_F")
+    sudo mkfs.ntfs -f -L Fichiers "${LF}p2" >/dev/null
+    sudo mkfs.vfat -F32 -n GEARBOOT "${LF}p3" >/dev/null
+    sudo mkfs.exfat -L GEARDATA "${LF}p4" >/dev/null
+    M=$(mktemp -d)
+    sudo mount -t ntfs-3g "${LF}p2" "$M"
+    sudo mkdir -p "$M/Blender"; head -c 3000000 /dev/urandom | sudo tee "$M/Blender/projet.blend" >/dev/null
+    SOMME_F_AVANT=$(sudo sha256sum "$M/Blender/projet.blend" | cut -d' ' -f1); sudo umount "$M"
+    sudo mount "${LF}p3" "$M"; sudo cp -r "$ISO/GEARBOOT/." "$M/"; sudo umount "$M"
+    sudo mount -t exfat "${LF}p4" "$M"; sudo cp -r "$ISO/GEARDATA/." "$M/"; sudo umount "$M"
+    note "Disque F: avant : réservée, Fichiers NTFS 20 Go, GEARBOOT FAT32 1 Go, GEARDATA exFAT 8 Go, espace libre ~99 Go"
+    sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LF" | sed 's/^/   /' >> "$RES"
+    sudo losetup -d "$LF"
+fi
 
 # ---------- Outils machine virtuelle ----------
 # Secure Boot ACTIVÉ avec les clés Microsoft, comme sur un vrai portable vendu avec Windows
@@ -50,14 +83,19 @@ if [[ ! -f "$CODE" || ! -f "$VARS" ]]; then
 fi
 cp "$VARS" "/tmp/vars-${MODE}.fd"
 (( SB )) && note "Secure Boot : ACTIVÉ (clés Microsoft, comme un PC vendu avec Windows)" || note "Secure Boot : désactivé (micrologiciel sécurisé introuvable)"
-demarrer() { # [avec-iso]
-    local cd=() sec=()
+demarrer() { # [avec-iso | depuis-f]
+    local cd=() sec=() f=() bi=",bootindex=2"
     [[ "${1:-}" == "avec-iso" ]] && cd=(-drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd0" -device "ide-cd,drive=cd0,bootindex=1")
+    if [[ "$MODE" == "sans-cle" ]]; then
+        # Comme le menu de démarrage du PC : 1er démarrage sur F:, ensuite l'ordre gardé par le PC (NVRAM)
+        bi=""; local fb=""; [[ "${1:-}" == "depuis-f" ]] && fb=",bootindex=1"
+        f=(-drive "file=${DISQUE_F},format=raw,if=none,id=hd1" -device "virtio-blk-pci,drive=hd1${fb}")
+    fi
     (( SB )) && sec=(-global driver=cfi.pflash01,property=secure,value=on)
     qemu-system-x86_64 -enable-kvm -cpu host -machine "q35,smm=$( ((SB)) && echo on || echo off)" "${sec[@]}" -smp 4 -m 8G \
         -drive "if=pflash,format=raw,unit=0,readonly=on,file=${CODE}" -drive "if=pflash,format=raw,unit=1,file=/tmp/vars-${MODE}.fd" \
-        -drive "file=${DISQUE},format=raw,if=none,id=hd0" -device "virtio-blk-pci,drive=hd0,bootindex=2" \
-        "${cd[@]}" \
+        -drive "file=${DISQUE},format=raw,if=none,id=hd0" -device "virtio-blk-pci,drive=hd0${bi}" \
+        "${f[@]}" "${cd[@]}" \
         -device virtio-vga,xres=1920,yres=1080 -device qemu-xhci -device usb-tablet \
         -nic user,model=virtio-net-pci -display none \
         -monitor "unix:${MON},server,nowait" -serial "file:${OUT}/console-$(date +%s).log" &
@@ -116,7 +154,7 @@ attendre() { # <max secondes> <nom capture> <type>... -> écrit « type secondes
 arreter() { hmp "quit"; wait "$QEMU_PID" 2>/dev/null || true; }
 
 # ---------- 2. Installation ----------
-demarrer avec-iso
+if [[ "$MODE" == "sans-cle" ]]; then demarrer depuis-f; else demarrer avec-iso; fi
 sleep 8; snap "01-cle-usb-menu"
 touche ret
 if r=$(attendre 900 "02-ecran-choix" choix); then
@@ -129,7 +167,10 @@ if [[ "$MODE" == "apercu" ]]; then
     note "1er écran : choix de la langue"
     ecrire "1"; touche ret; sleep 3; snap "03-langue-choisie"
 fi
-if [[ "$MODE" == "remplacer" ]]; then
+if [[ "$MODE" == "sans-cle" ]]; then
+    snap "03-ecran-sans-cle"
+    ecrire "1"; touche ret; sleep 3; snap "04-choix-fait"
+elif [[ "$MODE" == "remplacer" ]]; then
     ecrire "2"; touche ret; sleep 3; snap "03-confirmation"
     ecrire "EFFACER"; touche ret; sleep 3; snap "04-choix-fait"
 else
@@ -204,6 +245,41 @@ touche ctrl-alt-f9; sleep 4; snap "16-mot-de-passe-oublie"
 arreter
 
 # ---------- 4. Vérification du disque ----------
+if [[ "$MODE" == "sans-cle" ]]; then
+    LOOP=$(sudo losetup -fP --show "$DISQUE")
+    WIN_TABLE_APRES=$(sudo sfdisk -d "$LOOP" | grep -v '^device\|^label-id')
+    [[ "$WIN_TABLE_APRES" == "$WIN_TABLE_AVANT" ]] && note "OK : disque de Windows : partitions identiques (rien ajouté, rien effacé)" \
+        || { note "ÉCHEC : les partitions du disque de Windows ont changé"; sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"; }
+    NTFS=$(sudo blkid -o device -t LABEL=Windows "${LOOP}"p* 2>/dev/null | head -n1)
+    if [[ -n "$NTFS" ]] && sudo mount -t ntfs-3g -o ro "$NTFS" "$M"; then
+        [[ "$(sudo sha256sum "$M/Users/David/Pictures/photo-vacances.jpg" 2>/dev/null | cut -d' ' -f1)" == "$SOMME_AVANT" ]] \
+            && note "OK : Windows et la photo de test sont intacts" || note "ÉCHEC : la photo de test a changé"
+        sudo umount "$M"
+    else note "ÉCHEC : partition Windows introuvable"; fi
+    if sudo mount -o ro "${LOOP}p1" "$M"; then
+        note "Partition EFI de Windows : $(sudo ls "$M/EFI" | tr '\n' ' ')(GearOS ne doit pas y être)"; sudo umount "$M"
+    fi
+    sudo losetup -d "$LOOP"
+    DISQUE="$DISQUE_F"   # la suite regarde le disque où GearOS est allé
+    LOOP=$(sudo losetup -fP --show "$DISQUE")
+    note "Disque F: après :"
+    sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
+    sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LOOP" | sed 's/^/   /' >> "$RES"
+    P=$(sudo blkid -o device -t LABEL=Fichiers "${LOOP}"p* 2>/dev/null | head -n1)
+    if [[ -n "$P" ]] && sudo mount -t ntfs-3g -o ro "$P" "$M"; then
+        [[ "$(sudo sha256sum "$M/Blender/projet.blend" 2>/dev/null | cut -d' ' -f1)" == "$SOMME_F_AVANT" ]] \
+            && note "OK : la partition de fichiers du disque F: est intacte" || note "ÉCHEC : le fichier de test du disque F: a changé"
+        sudo umount "$M"
+    else note "ÉCHEC : partition de fichiers du disque F: introuvable"; fi
+    sudo blkid -t LABEL=GEARBOOT "${LOOP}"p* >/dev/null && sudo blkid -t LABEL=GEARDATA "${LOOP}"p* >/dev/null \
+        && note "OK : GEARBOOT et GEARDATA sont encore là (à effacer quand on veut)" || note "ÉCHEC : GEARBOOT ou GEARDATA a disparu"
+    for p in "${LOOP}"p*; do
+        if [[ "$(sudo blkid -p -o value -s PART_ENTRY_TYPE "$p")" == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]] && sudo mount -o ro "$p" "$M"; then
+            note "Nouvelle partition EFI de GearOS sur F: ($p) : $(sudo ls "$M/EFI" | tr '\n' ' ')"; sudo umount "$M"
+        fi
+    done
+    sudo blkid -o device -t TYPE=btrfs "${LOOP}"p* >/dev/null && note "OK : GearOS installé sur le disque F:" || note "ÉCHEC : GearOS absent du disque F:"
+else
 LOOP=$(sudo losetup -fP --show "$DISQUE")
 note "Disque après :"
 sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
@@ -226,6 +302,7 @@ if [[ "$MODE" == "cote" ]]; then
 else
     [[ -z "$NTFS" ]] && note "OK : Windows effacé, tout le disque est à GearOS" || note "ÉCHEC : Windows est encore là"
 fi
+fi
 for p in "${LOOP}"p*; do
     if [[ "$(sudo blkid -o value -s LABEL "$p")" == "boot" ]] || sudo blkid "$p" | grep -q 'LABEL="boot"'; then
         if sudo mount -o ro "$p" "$M"; then
@@ -244,5 +321,5 @@ if [[ -n "$BT" ]] && sudo mount -o ro,subvolid=5 "$BT" "$M"; then
     sudo umount "$M"
 fi
 sudo losetup -d "$LOOP"
-rm -f "$DISQUE"
+rm -f "$DISQUE" "/tmp/disque-${MODE}.raw" "$DISQUE_F"
 note "Fin du test ${MODE}"

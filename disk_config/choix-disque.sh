@@ -99,6 +99,56 @@ espace_libre() { # plus grand espace libre du disque, en octets
 }
 WINTXT="${C}($(t "Windows détecté" "Windows found"))${N}"
 
+# ---------- Installation sans clé USB ----------
+# L'installateur a été copié sur un disque de l'ordinateur (partitions GEARBOOT et GEARDATA,
+# voir disk_config/sans-cle). GearOS va SEULEMENT dans l'espace libre de CE disque :
+# les autres disques (Windows, fichiers) ne sont jamais proposés, et rien n'est effacé.
+# Reconnu à l'étiquette GEARDATA de la partition d'où l'installateur a démarré.
+SRC_ETIQ=""
+[[ -n "$SRC" ]] && SRC_ETIQ=$(lsblk -no LABEL "$SRC" 2>/dev/null | head -n1)
+if [[ -n "$CLE_USB" && "${SRC_ETIQ^^}" == "GEARDATA" ]]; then
+    DISQUE="$CLE_USB"
+    while true; do
+        LIBRE=$(espace_libre "$DISQUE")
+        titre
+        printf '  %s : %s%s%s\n' "$(t Disque Disk)" "$G" "$(info_disque "$DISQUE")" "$N"
+        printf '  %s : %s %s\n\n' "$(t "Espace libre" "Free space")" "$(go "$LIBRE")" "$(t Go GB)"
+        t "  GearOS a démarré depuis ce disque, sans clé USB." "  GearOS started from this disk, without a USB stick."; echo
+        printf '  %s%s%s\n' "$G" "$(t "Il s'installe SEULEMENT dans l'espace libre de ce disque." "It installs ONLY in the free space of this disk.")" "$N"
+        t "  Tes autres disques (Windows, tes fichiers) ne sont ni proposés ni touchés." "  Your other disks (Windows, your files) are neither offered nor touched."; echo; echo
+        if (( LIBRE < MIN_GO * 1000000000 )); then
+            printf '  %s%s%s : %s %s, %s %d.\n\n' "$R" "$(t "Pas assez d'espace libre" "Not enough free space")" "$N" "$(go "$LIBRE")" \
+                "$(t "Go libres" "GB free")" "$(t "il en faut au moins" "at least needed:")" "$MIN_GO"
+            t "  Dans Windows (Gestion des disques), laisse au moins 60 Go « Non alloué » sur ce disque." \
+              "  In Windows (Disk Management), leave at least 60 GB « Unallocated » on this disk."; echo
+            printf '\n  %s ' "$(t "Écris R pour redémarrer, ou Entrée pour vérifier de nouveau :" "Type R to restart, or Enter to check again:")"; read -r r
+            if [[ "${r,,}" == "r" ]]; then reboot; sleep 30; fi
+            continue
+        fi
+        printf '   %s1)%s %s\n' "$G" "$N" "$(t "Installer GearOS dans l'espace libre de ce disque" "Install GearOS in the free space of this disk")"
+        printf '   %s2)%s %s\n' "$G" "$N" "$(t "Annuler et redémarrer" "Cancel and restart")"
+        printf '\n  %s (1, 2) : ' "$(t "Ton choix" "Your choice")"; read -r CHOIX
+        case "$CHOIX" in
+            1) break ;;
+            2) reboot; sleep 30 ;;
+        esac
+    done
+    {
+        echo "ignoredisk --only-use=${DISQUE}"
+        echo "autopart --type=btrfs --noswap"
+    } >> "$KS"
+    titre
+    printf '  %s%s%s %s\n' "$G" "$(t "OK : GearOS s'installera dans l'espace libre de ce disque." "OK: GearOS will go in the free space of this disk.")" "$N" \
+        "$(t "Ce qui est déjà sur le disque reste là." "What is already on the disk stays.")"
+    echo
+    t "  Rien n'est encore écrit sur le disque. L'installateur va maintenant te demander" "  Nothing is written to the disk yet. The installer will now ask for"; echo
+    t "  ton fuseau horaire et ton nom d'utilisateur. Le disque est modifié seulement" "  your time zone and user name. The disk is changed only"; echo
+    t "  quand tu cliques « Commencer l'installation »." "  when you click « Begin Installation »."; echo
+    pause
+    retour
+    exit 0
+fi
+
 if (( ${#DISQUES[@]} == 0 )); then
     titre
     t "  Aucun disque interne trouvé automatiquement." "  No internal disk was found automatically."; echo
