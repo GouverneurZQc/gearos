@@ -9,6 +9,13 @@ MARQUE="# ${1:-GearOS} : écrit par os-jeu-menu-demarrage"
 WINDOWS=0
 while read -r dev type; do
     [[ "${type,,}" == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]] || continue
+    # Déjà montée (ex. /boot/efi quand Windows et GearOS partagent la même partition EFI) :
+    # on regarde là où elle est, car un 2e montage en lecture seule est refusé.
+    deja=$(findmnt -rno TARGET --source "$dev" 2>/dev/null | head -n 1)
+    if [[ -n "$deja" ]]; then
+        [[ -f "$deja/EFI/Microsoft/Boot/bootmgfw.efi" ]] && WINDOWS=1
+        continue
+    fi
     m=$(mktemp -d)
     if mount -o ro "$dev" "$m" 2>/dev/null; then
         [[ -f "$m/EFI/Microsoft/Boot/bootmgfw.efi" ]] && WINDOWS=1
@@ -16,6 +23,13 @@ while read -r dev type; do
     fi
     rmdir "$m"
 done < <(lsblk -rpno PATH,PARTTYPE)
+if (( ! WINDOWS )) && command -v efibootmgr >/dev/null 2>&1 \
+   && efibootmgr 2>/dev/null | grep -qi 'Windows Boot Manager'; then
+    # le fichier doit quand même exister quelque part pour que l'entrée marche
+    for d in /boot/efi /efi; do
+        [[ -f "$d/EFI/Microsoft/Boot/bootmgfw.efi" ]] && WINDOWS=1
+    done
+fi
 
 if (( WINDOWS )); then
     NOUVEAU="${MARQUE}

@@ -278,6 +278,24 @@ snap "15-ecran-connexion-2e-demarrage-apres-150s"
 touche ctrl-alt-f9; sleep 4; snap "16-mot-de-passe-oublie"
 arreter
 
+# Image suivie par le PC installé (mises à jour) et minuterie des mises à jour automatiques
+verifier_mises_a_jour() {
+    local loop="$1" b
+    b=$(sudo blkid -o device -t TYPE=btrfs "${loop}"p* 2>/dev/null | head -n1)
+    [[ -n "$b" ]] || return 0
+    if sudo mount -o ro,subvol=root "$b" "$M" 2>/dev/null || sudo mount -o ro "$b" "$M"; then
+        local o; o=$(sudo find "$M" -maxdepth 6 -path '*ostree/deploy/*/deploy/*.origin' 2>/dev/null | head -n1)
+        if [[ -n "$o" ]]; then
+            note "Image suivie pour les mises à jour : $(sudo grep -m1 '^container-image-reference=' "$o" | cut -d= -f2-)"
+            sudo grep -q 'ghcr.io/gouverneurzqc/gearos' "$o" && note "OK : le PC suit l'image GearOS (ghcr.io/gouverneurzqc)" || note "ÉCHEC : le PC ne suit pas l'image GearOS"
+            local d="${o%.origin}"
+            sudo test -f "$d/usr/lib/systemd/system/uupd.timer" && note "OK : minuterie des mises à jour automatiques présente ($(sudo grep -h '^OnCalendar' "$d/usr/lib/systemd/system/uupd.timer"))"
+            sudo grep -rqs 'uupd.timer' "$d/usr/lib/systemd/system-preset/" && note "OK : activée par défaut (preset)"
+        else note "ATTENTION : fichier .origin introuvable"; fi
+        sudo umount "$M"
+    fi
+}
+
 # ---------- 4. Vérification du disque ----------
 if [[ "$MODE" == "portable" ]]; then
     LOOP=$(sudo losetup -fP --show "$DISQUE")
@@ -286,7 +304,8 @@ if [[ "$MODE" == "portable" ]]; then
     sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LOOP" | sed 's/^/   /' >> "$RES"
     APRES=$(sudo sfdisk -d "$LOOP" | grep '^/dev' | sed 's/^[^:]*://')
     MANQUE=0
-    while IFS= read -r l; do grep -qxF "$l" <<<"$APRES" || { MANQUE=1; note "   changée ou disparue : $l"; }; done <<<"$WIN_PARTS_AVANT"
+    while IFS= read -r l; do grep -qxF "$l" <<<"$APRES" || { MANQUE=1; note "   changée ou disparue : $l"
+        debut=$(grep -o 'start= *[0-9]*' <<<"$l" | tr -d ' '); note "   maintenant          : $(grep -F "$debut," <<<"$(sed 's/start= */start=/' <<<"$APRES")" || echo absente)"; }; done <<<"$WIN_PARTS_AVANT"
     (( MANQUE == 0 )) && note "OK : les 6 partitions d'avant (Windows, EFI, récupération, GEARBOOT, GEARDATA) sont identiques" \
         || note "ÉCHEC : une partition d'avant a changé"
     NTFS=$(sudo blkid -o device -t LABEL=Windows "${LOOP}"p* 2>/dev/null | head -n1)
@@ -300,6 +319,7 @@ if [[ "$MODE" == "portable" ]]; then
         sudo umount "$M"
     fi
     sudo blkid -o device -t TYPE=btrfs "${LOOP}"p* >/dev/null && note "OK : GearOS installé à côté de Windows" || note "ÉCHEC : GearOS absent"
+    verifier_mises_a_jour "$LOOP"
     for p in "${LOOP}"p*; do
         if [[ "$(sudo blkid -o value -s TYPE "$p")" == "ext4" ]] && sudo mount -o ro "$p" "$M"; then
             if sudo test -f "$M/grub2/custom.cfg"; then note "Menu de démarrage de GearOS (custom.cfg) :"; sudo cat "$M/grub2/custom.cfg" | sed 's/^/   /' >> "$RES"
@@ -342,6 +362,7 @@ elif [[ "$MODE" == "sans-cle" ]]; then
         fi
     done
     sudo blkid -o device -t TYPE=btrfs "${LOOP}"p* >/dev/null && note "OK : GearOS installé sur le disque F:" || note "ÉCHEC : GearOS absent du disque F:"
+    verifier_mises_a_jour "$LOOP"
 else
 LOOP=$(sudo losetup -fP --show "$DISQUE")
 note "Disque après :"
