@@ -4,6 +4,78 @@
 # GearOS est sur la clé : installé sans Internet, puis mis à jour depuis ghcr.io
 bootc --source-imgref containers-storage:@IMAGE_REF@ --target-imgref @IMAGE_REF@
 
+%pre --interpreter=/usr/bin/bash --log=/tmp/gearos-avancement.log
+# Pendant la copie de GearOS sur le disque (de 10 min sur un SSD à plus d'une heure sur un disque dur),
+# l'installateur n'affiche qu'une ligne qui ne bouge pas. On intercale devant « bootc » un petit
+# programme qui ajoute toutes les 15 s une ligne d'avancement : Go écrits, pourcentage, minutes.
+# L'installateur affiche chaque ligne de bootc ; rien d'autre ne change (même commande, même résultat).
+mkdir -p /run/gearos/vrai || exit 0
+VRAI=$(command -v bootc) || exit 0
+findmnt "$VRAI" >/dev/null 2>&1 && exit 0   # déjà fait
+cp -a "$VRAI" /run/gearos/vrai/bootc || exit 0
+cat > /run/gearos/bootc <<'BOOTC'
+#!/usr/bin/bash
+VRAI=/run/gearos/vrai/bootc
+[[ "${1:-} ${2:-}" == "install to-filesystem" ]] || exec "$VRAI" "$@"
+CIBLE="${!#}"
+FR=0
+grep -qs '^lang fr' /tmp/gearos-disque.ks && FR=1
+[[ "${LANG:-}" == fr* ]] && FR=1
+DEV=$(findmnt -no SOURCE --target "$CIBLE" 2>/dev/null | head -n1); DEV=${DEV%%[*}
+PK=$(lsblk -no PKNAME "$DEV" 2>/dev/null | head -n1)
+ecrits() { if [[ -n "$PK" && -r "/sys/block/$PK/stat" ]]; then awk '{ printf "%.0f", $7 * 512 }' "/sys/block/$PK/stat"; else echo 0; fi; }
+# Octets écrits sur le disque pour une image de 1 Go (compression du disque comprise), mesuré en test
+FACTEUR=1.0
+D0=$(ecrits); T0=$(date +%s)
+JOURNAL=/run/gearos/copie.txt
+echo "debut $(date -u +%FT%TZ) disque=${PK:-?} cible=$CIBLE" > "$JOURNAL"
+echo 0 > /run/gearos/total
+avancement() {
+    local i e m tot go p mem
+    while true; do
+        for i in $(seq 15); do sleep 1; done
+        e=$(( $(ecrits) - D0 )); m=$(( ($(date +%s) - T0) / 60 ))
+        tot=$(cat /run/gearos/total 2>/dev/null || echo 0)
+        go=$(awk -v e="$e" 'BEGIN { printf "%.1f", e / 1e9 }')
+        p=""
+        if (( tot > 0 )); then
+            p=$(awk -v e="$e" -v t="$tot" -v f="$FACTEUR" 'BEGIN { x = int(100 * e / (t * f)); if (x > 99) x = 99; print x }')
+        fi
+        mem=$(awk '/MemAvailable/ { printf "%d", $2 / 1024 }' /proc/meminfo)
+        echo "t=$(( $(date +%s) - T0 )) ecrits=$e memoire_libre_mo=$mem" >> "$JOURNAL"
+        if (( FR )); then
+            go=${go/./,}
+            printf 'Copie de GearOS : %s Go écrits%s, %d min écoulées. Ça avance, ne touche à rien.\n' "$go" "${p:+ (environ $p %)}" "$m"
+        else
+            printf 'Copying GearOS: %s GB written%s, %d min so far. It is working, do not touch anything.\n' "$go" "${p:+ (about $p%)}" "$m"
+        fi
+    done
+}
+avancement &
+AV=$!
+"$VRAI" "$@" 2>&1 | while IFS= read -r l; do
+    printf '%s\n' "$l"
+    echo "bootc: $l" >> "$JOURNAL"
+    if [[ "$l" =~ \(([0-9]+(\.[0-9]+)?)\ GB\) ]]; then
+        awk -v g="${BASH_REMATCH[1]}" 'BEGIN { printf "%.0f\n", g * 1e9 }' > /run/gearos/total
+    fi
+done
+RC=${PIPESTATUS[0]}
+kill "$AV" 2>/dev/null; wait "$AV" 2>/dev/null
+E=$(( $(ecrits) - D0 )); S=$(( $(date +%s) - T0 ))
+echo "fin code=$RC ecrits=$E secondes=$S total_annonce=$(cat /run/gearos/total)" >> "$JOURNAL"
+if (( RC == 0 )); then
+    for v in "$CIBLE"/ostree/deploy/*/var; do
+        [[ -d "$v" ]] && mkdir -p "$v/log" && cp "$JOURNAL" "$v/log/gearos-copie.txt"
+    done
+    if (( FR )); then echo "GearOS copié en $(( S / 60 )) min."; else echo "GearOS copied in $(( S / 60 )) min."; fi
+fi
+exit "$RC"
+BOOTC
+chmod 0755 /run/gearos/bootc
+mount --bind /run/gearos/bootc "$VRAI" && echo "avancement de la copie : prêt ($VRAI)"
+%end
+
 %pre --interpreter=/usr/bin/bash --log=/tmp/gearos-choix.log
 @CHOIX_DISQUE@
 %end

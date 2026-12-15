@@ -20,6 +20,12 @@ mkdir -p "$OUT"
 DISQUE="/tmp/disque-${MODE}.raw"
 MON="/tmp/qemu-${MODE}.sock"
 RES="${OUT}/resultats.txt"
+# LENT=1 : PC comme le portable de David (disque dur 5400 tr/min, 8 Go dont une partie prise par la carte
+# graphique) : 6 Go de mémoire et un disque bridé (100 Mo/s, 120 opérations/s, partagé par la lecture
+# de GEARDATA et l'écriture de GearOS, comme sur un vrai disque dur).
+LENT="${LENT:-0}"
+MEMOIRE=8G; FREIN=""; ATTENTE=2100
+if (( LENT )); then MEMOIRE=6G; FREIN=",throttling.bps-total=104857600,throttling.iops-total=120"; ATTENTE=12600; fi
 : > "$RES"
 note() { echo "$*" | tee -a "$RES"; }
 
@@ -149,9 +155,9 @@ demarrer() { # [avec-iso | depuis-f]
         f=(-drive "file=${DISQUE_F},format=raw,if=none,id=hd1" -device "virtio-blk-pci,drive=hd1${fb}")
     fi
     (( SB )) && sec=(-global driver=cfi.pflash01,property=secure,value=on)
-    qemu-system-x86_64 -enable-kvm -cpu host -machine "q35,smm=$( ((SB)) && echo on || echo off)" "${sec[@]}" -smp 4 -m 8G \
+    qemu-system-x86_64 -enable-kvm -cpu host -machine "q35,smm=$( ((SB)) && echo on || echo off)" "${sec[@]}" -smp 4 -m "$MEMOIRE" \
         -drive "if=pflash,format=raw,unit=0,readonly=on,file=${CODE}" -drive "if=pflash,format=raw,unit=1,file=/tmp/vars-${MODE}.fd" \
-        -drive "file=${DISQUE},format=raw,if=none,id=hd0" -device "virtio-blk-pci,drive=hd0${bi}" \
+        -drive "file=${DISQUE},format=raw,if=none,id=hd0${FREIN}" -device "virtio-blk-pci,drive=hd0${bi}" \
         "${f[@]}" "${cd[@]}" "${nr[@]}" \
         -device virtio-vga,xres=1920,yres=1080 -device qemu-xhci -device usb-tablet \
         -nic user,model=virtio-net-pci -display none \
@@ -248,12 +254,14 @@ DEBUT=$(date +%s)
 # La version de test éteint le PC à la fin de l'installation (comme quand on retire la clé USB
 # avant de redémarrer). Une capture par minute pour suivre la progression.
 t=0
-while kill -0 "$QEMU_PID" 2>/dev/null && (( t < 2100 )); do
+(( LENT )) && note "Disque lent comme un disque dur (100 Mo/s, 120 opérations/s) et 6 Go de mémoire"
+while kill -0 "$QEMU_PID" 2>/dev/null && (( t < ATTENTE )); do
     sleep 30; t=$((t + 30))
-    (( t % 60 == 0 )) && snap "05-installation-$(printf %04d $t)s" >/dev/null
+    if (( LENT )); then (( t % 300 == 0 )) && snap "05-installation-$(printf %05d $t)s" >/dev/null
+    else (( t % 60 == 0 )) && snap "05-installation-$(printf %04d $t)s" >/dev/null; fi
 done
 if kill -0 "$QEMU_PID" 2>/dev/null; then
-    note "ÉCHEC : installation pas finie après 35 min"; snap "05-installation-ECHEC"; arreter; exit 1
+    note "ÉCHEC : installation pas finie après $(( ATTENTE / 60 )) min"; snap "05-installation-ECHEC"; arreter; exit 1
 fi
 note "Installation terminée en $(( $(date +%s) - DEBUT )) s (machine virtuelle)"
 # Clé USB retirée : le PC démarre sur son disque
@@ -338,6 +346,19 @@ verifier_auto() {
             note "Langue : $(sudo cat "$d/etc/locale.conf" 2>/dev/null | tr '\n' ' ')"
             note "Clavier : $(sudo cat "$d/etc/vconsole.conf" 2>/dev/null | tr '\n' ' ') $(sudo grep -h XkbLayout "$d/etc/X11/xorg.conf.d/"*.conf 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
             note "Fuseau : $(sudo readlink "$d/etc/localtime")"
+        fi
+        sudo umount "$M"
+    fi
+    # Journal du compteur de la copie (écrit dans /var de GearOS, peut-être un sous-volume à part)
+    if sudo mount -o ro,subvolid=5 "$b" "$M" 2>/dev/null; then
+        local j; j=$(sudo find "$M" -maxdepth 8 -name gearos-copie.txt 2>/dev/null | head -n1)
+        if [[ -n "$j" ]]; then
+            note "Journal de la copie (compteur affiché pendant l'installation) :"
+            sudo grep -v '^t=' "$j" | sed 's/^/   /' >> "$RES"
+            sudo grep '^t=' "$j" | awk 'NR % 8 == 1' | sed 's/^/   /' >> "$RES"
+            sudo grep '^t=' "$j" | tail -n 1 | sed 's/^/   /' >> "$RES"
+        else
+            note "ATTENTION : pas de journal de la copie (compteur pas actif ?)"
         fi
         sudo umount "$M"
     fi

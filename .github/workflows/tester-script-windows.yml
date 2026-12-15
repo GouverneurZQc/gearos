@@ -12,6 +12,9 @@ on:
       tag:
         description: "Version (release) d'où le script télécharge GearOS"
         default: sans-cle-test
+      lent:
+        description: "Disque lent comme un disque dur et 6 Go de mémoire (1 = oui, 0 = non)"
+        default: "1"
 permissions:
   contents: write
 jobs:
@@ -69,7 +72,22 @@ jobs:
               Source = 'https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}' }
           irm 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/installer-gearos.ps1' | iex
 
-      - name: Lancer le script (2e fois, doit reprendre sans rien refaire)
+      - name: Simuler une installation arrêtée (partitions Linux laissées dans l'espace libre)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $w = Get-Partition -DriveLetter W
+          "WTAILLE=$($w.Size)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          @"
+          select disk $($w.DiskNumber)
+          create partition primary size=2048 id=0fc63daf-8483-4772-8e79-3d69d8477de4
+          create partition primary id=0fc63daf-8483-4772-8e79-3d69d8477de4
+          "@ -replace '(?m)^\s+', '' | Out-File -Encoding ascii dp3.txt
+          diskpart /s dp3.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart $LASTEXITCODE" }
+          Get-Partition -DiskNumber $w.DiskNumber | Format-Table PartitionNumber, DriveLetter, Offset, Size, GptType -AutoSize
+
+      - name: Lancer le script (2e fois, doit effacer les restes et reprendre sans rien refaire)
         shell: powershell
         run: |
           $GearOSParams = @{ Lettre = 'W'; EspaceGearOSGo = 60; Utilisateur = 'joueur'; MotDePasse = 'gearos'; Oui = $true; Test = $true
@@ -86,6 +104,10 @@ jobs:
           if ($l) { Get-ChildItem -Force "$($l):\" | Format-Table Name, Length }
           $h = (Get-FileHash W:\Users\David\Pictures\photo-vacances.jpg).Hash
           if ($h -eq $env:PHOTO) { 'OK : photo intacte dans Windows après le script' } else { throw 'ÉCHEC : la photo a changé' }
+          $w = Get-Partition -DriveLetter W
+          if ([string]$w.Size -eq $env:WTAILLE) { 'OK : W: pas réduite une 2e fois après l''installation arrêtée' } else { throw "ÉCHEC : W: a changé de taille ($env:WTAILLE -> $($w.Size))" }
+          $linux = @(Get-Partition -DiskNumber $w.DiskNumber | Where-Object { ([string]$_.GptType).ToLower() -eq '{0fc63daf-8483-4772-8e79-3d69d8477de4}' })
+          if ($linux.Count -eq 0) { 'OK : partitions laissées par l''installation arrêtée effacées' } else { throw "ÉCHEC : $($linux.Count) partition(s) Linux encore là" }
           "select vdisk file=`"$env:VHD`"`ndetach vdisk" | Out-File -Encoding ascii dp2.txt
           diskpart /s dp2.txt
           (Get-Item $env:VHD).Length
@@ -102,7 +124,7 @@ jobs:
     name: Démarrer le disque, installation automatique
     needs: windows
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - name: Faire de la place
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
@@ -125,7 +147,7 @@ jobs:
           set -euo pipefail
           qemu-img convert -p -O raw /tmp/vhd/portable.vhdx /tmp/auto-source.raw
           rm -rf /tmp/vhd
-          DISQUE_SOURCE=/tmp/auto-source.raw bash tests/installation.sh /tmp/aucun auto resultats/auto || true
+          DISQUE_SOURCE=/tmp/auto-source.raw LENT="${{ inputs.lent || '0' }}" bash tests/installation.sh /tmp/aucun auto resultats/auto || true
           cat resultats/auto/resultats.txt
           if grep -q 'ÉCHEC' resultats/auto/resultats.txt; then echo "::warning::au moins une vérification a échoué"; fi
       - name: Publier les résultats dans la branche « tests-script-windows »
