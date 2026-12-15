@@ -22,6 +22,7 @@ on:
       - '.github/workflows/verifier-mises-a-jour.yml'
       - '.github/workflows/tester-script-windows.yml'
       - 'installer-gearos.ps1'
+      - '.github/workflows/gearboot.yml'
       - 'disk_config/sans-cle/**'
       - 'disk_config/**'
       - '.gitignore'
