@@ -1,0 +1,33 @@
+---
+name: Vérifier les mises à jour automatiques
+# Lit, dans les images publiées, ce qui fait que chaque PC GearOS se met à jour tout seul.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verifier:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Faire de la place
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Lire la configuration dans les images
+        run: |
+          set -uo pipefail
+          for ed in gearos gearos-nvidia-open; do
+            img=ghcr.io/gouverneurzqc/$ed:latest
+            echo "## $img" | tee -a "$GITHUB_STEP_SUMMARY"
+            sudo podman pull -q "$img" >/dev/null || { echo "ÉCHEC du téléchargement" | tee -a "$GITHUB_STEP_SUMMARY"; continue; }
+            sudo podman image inspect "$img" --format 'Bâtie le {{.Created}} (version {{index .Labels "org.opencontainers.image.version"}})' | tee -a "$GITHUB_STEP_SUMMARY"
+            sudo podman run --rm --entrypoint /usr/bin/bash "$img" -c '
+              echo "--- uupd.timer activé ?"; systemctl is-enabled uupd.timer 2>&1
+              echo "--- quand il passe"; grep -E "^On|^Randomized|^Persistent" /usr/lib/systemd/system/uupd.timer
+              echo "--- service"; grep -E "^Exec" /usr/lib/systemd/system/uupd.service; ls /usr/lib/systemd/system/uupd.service.d/ 2>/dev/null
+              echo "--- ancien système rpm-ostreed (doit être désactivé)"; grep -i "^AutomaticUpdatePolicy" /etc/rpm-ostreed.conf; systemctl is-enabled rpm-ostreed-automatic.timer 2>&1
+              echo "--- image suivie (image-info.json)"; cat /usr/share/ublue-os/image-info.json 2>/dev/null; echo
+              echo "--- registres permis (policy.json)"; jq -c ".default, (.transports.docker // {} | to_entries | map({(.key): .value[0].type}))" /etc/containers/policy.json
+              echo "--- édition choisie sans carte NVIDIA"; /usr/libexec/os-jeu-edition --ref 2>&1 || true
+            ' 2>&1 | sed "s/^/    /" | tee -a "$GITHUB_STEP_SUMMARY"
+            sudo podman rmi -f "$img" >/dev/null 2>&1 || true
+          done

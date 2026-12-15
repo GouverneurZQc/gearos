@@ -1,0 +1,71 @@
+---
+name: Publier l'installation sans clé (version permanente)
+# Copie les fichiers « gearos-sans-cle » d'un run réussi dans une version (release)
+# GitHub, qui n'expire jamais. Les fichiers de plus de 2 Go sont coupés en morceaux.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Numéro du run qui a bâti et testé gearos-sans-cle"
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publier:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: sans-cle
+    steps:
+      - name: Faire de la place
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Récupérer les fichiers du run ${{ inputs.run_id }}
+        uses: actions/download-artifact@v7
+        with:
+          name: gearos-sans-cle
+          path: sc
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Préparer les fichiers à publier
+        run: |
+          set -euo pipefail
+          test -f sc/GEARBOOT/gearos-sans-cle.txt
+          test -f sc/GEARDATA/LiveOS/squashfs.img
+          ( cd sc/GEARDATA/LiveOS && sha256sum -c squashfs.img.sha256 )
+          mkdir out
+          ( cd sc/GEARBOOT && zip -r -q -X ../../out/gearos-GEARBOOT.zip . )
+          rm -rf sc/GEARBOOT
+          split -b 1900M -d -a 1 sc/GEARDATA/LiveOS/squashfs.img out/squashfs.img.part
+          cp sc/GEARDATA/LiveOS/squashfs.img.sha256 out/
+          rm -rf sc
+          ( cd out && sha256sum gearos-GEARBOOT.zip squashfs.img.part* > SHA256SUMS.txt )
+          ls -l out; cat out/SHA256SUMS.txt out/squashfs.img.sha256
+          df -h .
+      - name: Publier dans la version « sans-cle »
+        run: |
+          set -euo pipefail
+          N=$(ls out/squashfs.img.part* | wc -l)
+          PARTS=$(cd out && ls squashfs.img.part* | paste -sd+)
+          cat > notes.md <<NOTES
+          Fichiers pour installer GearOS **sans clé USB**, à côté de Windows, sur un disque qui a de l'espace libre.
+          Ces fichiers n'expirent pas. Bâtis et testés en machine virtuelle par le run ${{ inputs.run_id }}; pas encore essayés sur un vrai PC.
+
+          - \`gearos-GEARBOOT.zip\` : à extraire sur la partition **GEARBOOT** (FAT32, 1 Go).
+          - \`squashfs.img.part0\` à \`part$((N-1))\` : à recoller en un seul fichier \`LiveOS\\squashfs.img\` sur la partition **GEARDATA** (exFAT, 8 Go) :
+            \`copy /b ${PARTS} H:\\LiveOS\\squashfs.img\`
+          - \`squashfs.img.sha256\` : l'empreinte du fichier recollé (vérifier avec \`certutil -hashfile H:\\LiveOS\\squashfs.img SHA256\`).
+          NOTES
+          sed -i 's/^          //' notes.md
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target main --prerelease --title "GearOS : installation sans clé USB (à l'essai)" --notes-file notes.md
+          else
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          # enlève les anciens morceaux qui ne seraient plus remplacés
+          for a in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+            [[ -e "out/$a" ]] || gh release delete-asset "$TAG" "$a" -y
+          done
+          gh release upload "$TAG" out/* --clobber
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")' | tee -a "$GITHUB_STEP_SUMMARY"

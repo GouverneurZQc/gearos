@@ -18,6 +18,8 @@ on:
       - '.github/workflows/cle-essai.yml'
       - '.github/workflows/inspecter-iso.yml'
       - '.github/workflows/sans-cle.yml'
+      - '.github/workflows/publier-sans-cle.yml'
+      - '.github/workflows/verifier-mises-a-jour.yml'
       - 'disk_config/sans-cle/**'
       - 'disk_config/**'
       - '.gitignore'
