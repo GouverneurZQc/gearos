@@ -1,0 +1,68 @@
+---
+name: Mettre à jour GEARBOOT seulement (sans refaire les 5,3 Go)
+
+# Change seulement le petit fichier gearos-GEARBOOT.zip d'une version publiée : les réponses de
+# l'installateur (gearos.ks, refaites à partir de disk_config/) sont mises sur GEARBOOT, et le menu
+# de démarrage les y lit (inst.ks=hd:LABEL=GEARBOOT:/gearos.ks) au lieu de celles du système
+# d'installation. Les morceaux de squashfs.img (5,3 Go) ne changent pas : quelqu'un qui relance
+# installer-gearos.ps1 retélécharge seulement le zip (environ 300 Mo).
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Version d'où prendre le zip actuel"
+        default: sans-cle
+      tag:
+        description: "Version où publier le nouveau zip (sans-cle-test pour essayer, sans-cle pour tout le monde)"
+        default: sans-cle-test
+
+permissions:
+  contents: write
+
+jobs:
+  gearboot:
+    name: Nouveau GEARBOOT
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Refaire le zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          BASE_NAME=$(grep -E '^IMAGE_NAME=' image-template.env | cut -d= -f2 | tr -d '"')
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${BASE_NAME,,}:latest"
+          bash disk_config/preparer-iso.sh "${IMAGE}"
+          W=/tmp/gearboot; rm -rf "$W"; mkdir -p "$W/source" "$W/cible" "$W/GEARBOOT"
+          gh release download "$SOURCE" -R "$GITHUB_REPOSITORY" -D "$W/source" -p gearos-GEARBOOT.zip -p SHA256SUMS.txt
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$W/cible" -p SHA256SUMS.txt
+          ( cd "$W/source" && grep ' \*\?gearos-GEARBOOT.zip$' SHA256SUMS.txt | sha256sum -c - )
+          # Les morceaux du système d'installation doivent être les mêmes dans les deux versions
+          diff <(grep -v GEARBOOT "$W/source/SHA256SUMS.txt" | sort) <(grep -v GEARBOOT "$W/cible/SHA256SUMS.txt" | sort)
+          cd "$W/GEARBOOT"
+          unzip -q "$W/source/gearos-GEARBOOT.zip"
+          for f in EFI/BOOT/BOOTX64.EFI EFI/BOOT/grub.cfg images/pxeboot/vmlinuz images/pxeboot/initrd.img gearos-sans-cle.txt; do
+            [[ -s "$f" ]] || { echo "manquant dans le zip : $f"; exit 1; }
+          done
+          cp "${GITHUB_WORKSPACE}/disk_config/installateur/gearos.ks" gearos.ks
+          grep -q 'gearos-avancement' gearos.ks
+          for c in EFI/BOOT/grub.cfg EFI/fedora/grub.cfg; do
+            [[ -f "$c" ]] || continue
+            sed -i 's#inst\.ks=file:/gearos\.ks#inst.ks=hd:LABEL=GEARBOOT:/gearos.ks#g' "$c"
+            grep -q 'inst.ks=hd:LABEL=GEARBOOT:/gearos.ks' "$c" || { echo "pas de inst.ks dans $c"; exit 1; }
+            ! grep -q 'inst.ks=file:' "$c"
+          done
+          echo "===== Menu de démarrage"; cat EFI/BOOT/grub.cfg
+          zip -q -r -X "$W/gearos-GEARBOOT.zip" .
+          cd "$W"
+          N=$(sha256sum gearos-GEARBOOT.zip | cut -d' ' -f1)
+          { grep -v GEARBOOT cible/SHA256SUMS.txt; echo "$N  gearos-GEARBOOT.zip"; } > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -la gearos-GEARBOOT.zip
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber gearos-GEARBOOT.zip SHA256SUMS.txt
+          echo "Publié dans la version $TAG"
