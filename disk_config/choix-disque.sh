@@ -32,7 +32,7 @@ langue_ks() { # <locale> <clavier console> <clavier graphique>
 }
 choisir_langue() {
     case "$1" in
-        fr_CA) langue_ks fr_CA ca ca ; L=fr ;;
+        fr_CA) langue_ks fr_CA us "us','ca" ; L=fr ;;
         fr_FR) langue_ks fr_FR fr fr ; L=fr ;;
         en_CA) langue_ks en_CA us us ; L=en ;;
         en_US) langue_ks en_US us us ; L=en ;;
