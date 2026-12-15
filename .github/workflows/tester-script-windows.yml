@@ -1,0 +1,144 @@
+---
+name: Tester le script PowerShell (vrai Windows, puis installation automatique)
+# 1. Dans un vrai Windows (machine GitHub), un disque virtuel fait comme un portable
+#    (EFI, Windows W: avec une photo, récupération à la fin) reçoit installer-gearos.ps1 lancé
+#    exactement comme David le lancera (irm ... | iex), deux fois de suite (reprise sans danger).
+# 2. Ce disque est démarré dans une machine virtuelle (Secure Boot actif) : GearOS doit s'installer
+#    sans toucher au clavier, garder Windows intact et créer le compte donné au script.
+# Résultats : branche « tests-script-windows ».
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version (release) d'où le script télécharge GearOS"
+        default: sans-cle-test
+permissions:
+  contents: write
+jobs:
+  windows:
+    name: Script lancé dans un vrai Windows
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: Faux portable (disque virtuel de 128 Go)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+          $racine = (Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free } | Sort-Object Free -Descending)[0].Root
+          $f = Join-Path $racine 'portable.vhdx'
+          "VHD=$f" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $fin = (131072 - 702) * 1024
+          @"
+          create vdisk file="$f" maximum=131072 type=expandable
+          attach vdisk
+          convert gpt
+          create partition efi size=100
+          format quick fs=fat32 label="SYSTEM"
+          assign letter=S
+          create partition primary size=112640
+          format quick fs=ntfs label="Windows"
+          assign letter=W
+          create partition primary size=700 offset=$fin
+          format quick fs=ntfs label="Recovery"
+          set id="de94bba4-06d1-4d40-a16a-bfd50179d6ac"
+          gpt attributes=0x8000000000000001
+          "@ -replace '(?m)^\s+', '' | Out-File -Encoding ascii dp.txt
+          diskpart /s dp.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force S:\EFI\Microsoft\Boot, W:\Windows\System32, W:\Users\David\Pictures | Out-Null
+          Set-Content S:\EFI\Microsoft\Boot\bootmgfw.efi 'faux bootmgfw'
+          Set-Content W:\Windows\System32\ntoskrnl.exe 'faux Windows'
+          $o = New-Object byte[] 5000000; (New-Object Random 42).NextBytes($o)
+          [IO.File]::WriteAllBytes('W:\Users\David\Pictures\photo-vacances.jpg', $o)
+          "PHOTO=$((Get-FileHash W:\Users\David\Pictures\photo-vacances.jpg).Hash)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Get-Partition -DiskNumber (Get-Partition -DriveLetter W).DiskNumber | Format-Table PartitionNumber, DriveLetter, Offset, Size, GptType -AutoSize
+
+      - name: Réglages Windows comme au Québec (fuseau de l'Est, clavier canadien français)
+        shell: powershell
+        run: |
+          Set-TimeZone -Id 'Eastern Standard Time'
+          try { Set-WinUserLanguageList -LanguageList fr-CA -Force } catch { Write-Host "langue : $_" }
+          (Get-WinUserLanguageList)[0] | Format-List
+          Get-TimeZone | Format-List Id
+
+      - name: Lancer le script (1re fois)
+        shell: powershell
+        run: |
+          $GearOSParams = @{ Lettre = 'W'; EspaceGearOSGo = 60; Utilisateur = 'joueur'; MotDePasse = 'gearos'; Oui = $true; Test = $true
+              Source = 'https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}' }
+          irm 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/installer-gearos.ps1' | iex
+
+      - name: Lancer le script (2e fois, doit reprendre sans rien refaire)
+        shell: powershell
+        run: |
+          $GearOSParams = @{ Lettre = 'W'; EspaceGearOSGo = 60; Utilisateur = 'joueur'; MotDePasse = 'gearos'; Oui = $true; Test = $true
+              Source = 'https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}' }
+          irm 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/installer-gearos.ps1' | iex
+
+      - name: État du disque et détacher
+        if: always()
+        shell: powershell
+        run: |
+          Get-Partition -DiskNumber (Get-Partition -DriveLetter W).DiskNumber | Format-Table PartitionNumber, DriveLetter, Offset, Size, GptType -AutoSize
+          Get-Volume | Format-Table DriveLetter, FileSystemLabel, FileSystem, Size, SizeRemaining -AutoSize
+          $l = (Get-Volume -FileSystemLabel GEARBOOT -ErrorAction SilentlyContinue).DriveLetter
+          if ($l) { Get-ChildItem -Force "$($l):\" | Format-Table Name, Length }
+          $h = (Get-FileHash W:\Users\David\Pictures\photo-vacances.jpg).Hash
+          if ($h -eq $env:PHOTO) { 'OK : photo intacte dans Windows après le script' } else { throw 'ÉCHEC : la photo a changé' }
+          "select vdisk file=`"$env:VHD`"`ndetach vdisk" | Out-File -Encoding ascii dp2.txt
+          diskpart /s dp2.txt
+          (Get-Item $env:VHD).Length
+
+      - name: Téléverser le disque
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: disque-portable
+          path: ${{ env.VHD }}
+          retention-days: 2
+          compression-level: 1
+
+  installation:
+    name: Démarrer le disque, installation automatique
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Faire de la place
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils ovmf socat ntfs-3g dosfstools exfatprogs fdisk python3-pil
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Récupérer le disque
+        uses: actions/download-artifact@v7
+        with:
+          name: disque-portable
+          path: /tmp/vhd
+      - name: Installation automatique dans la machine virtuelle
+        run: |
+          set -euo pipefail
+          qemu-img convert -p -O raw /tmp/vhd/portable.vhdx /tmp/auto-source.raw
+          rm -rf /tmp/vhd
+          DISQUE_SOURCE=/tmp/auto-source.raw bash tests/installation.sh /tmp/aucun auto resultats/auto || true
+          cat resultats/auto/resultats.txt
+          if grep -q 'ÉCHEC' resultats/auto/resultats.txt; then echo "::warning::au moins une vérification a échoué"; fi
+      - name: Publier les résultats dans la branche « tests-script-windows »
+        if: always()
+        run: |
+          set -euo pipefail
+          [[ -d resultats ]] || exit 0
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub
+          git init -q -b tests-script-windows
+          cp -r "${GITHUB_WORKSPACE}"/resultats/* .
+          find . -name 'console-*.log' -size +5M -delete
+          git add -A
+          git commit -q -m "Test du script PowerShell (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" tests-script-windows

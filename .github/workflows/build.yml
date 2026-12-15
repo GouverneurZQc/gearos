@@ -20,6 +20,8 @@ on:
       - '.github/workflows/sans-cle.yml'
       - '.github/workflows/publier-sans-cle.yml'
       - '.github/workflows/verifier-mises-a-jour.yml'
+      - '.github/workflows/tester-script-windows.yml'
+      - 'installer-gearos.ps1'
       - 'disk_config/sans-cle/**'
       - 'disk_config/**'
       - '.gitignore'

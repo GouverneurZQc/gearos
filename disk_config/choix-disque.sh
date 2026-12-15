@@ -46,7 +46,32 @@ choisir_langue() {
     esac
 }
 
+# ---------- Installation automatique (préparée depuis Windows par installer-gearos.ps1) ----------
+# Le script PowerShell laisse ses réponses dans GEARBOOT/gearos-auto.txt (langue, clavier, fuseau,
+# compte). Lu seulement quand l'installateur a démarré depuis GEARDATA (installation sans clé USB).
+# Le fichier est effacé aussitôt lu : le mot de passe ne reste pas sur le disque.
+AUTO=0
+declare -A A=()
+if grep -qw 'root=live:LABEL=GEARDATA' /proc/cmdline; then
+    SRC0=$(findmnt -no SOURCE /run/initramfs/live 2>/dev/null || true)
+    PK0=""; [[ -n "$SRC0" ]] && PK0=$(lsblk -no PKNAME "$SRC0" 2>/dev/null | head -n1)
+    GB=""; [[ -n "$PK0" ]] && GB=$(lsblk -lnpo NAME,LABEL "/dev/$PK0" 2>/dev/null | awk '$2 == "GEARBOOT" { print $1; exit }')
+    if [[ -n "$GB" ]] && mkdir -p /run/gearos-boot && mount -t vfat "$GB" /run/gearos-boot 2>/dev/null; then
+        if [[ -f /run/gearos-boot/gearos-auto.txt ]]; then
+            while IFS='=' read -r k v; do
+                k=${k//[$'\r\t ']/}; v=${v%$'\r'}
+                [[ "$k" =~ ^[A-Z_]+$ ]] && A[$k]="$v"
+            done < /run/gearos-boot/gearos-auto.txt
+            rm -f /run/gearos-boot/gearos-auto.txt
+            sync
+            [[ "${A[UTILISATEUR]:-}" =~ ^[a-z_][a-z0-9_-]{0,30}$ && -n "${A[MOTDEPASSE]:-}" ]] && AUTO=1
+        fi
+        umount /run/gearos-boot 2>/dev/null || true
+    fi
+fi
+
 CMD_LANGUE=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^gearos\.langue=//p' | tail -n1)
+(( AUTO )) && [[ -n "${A[LANGUE]:-}" ]] && CMD_LANGUE="${A[LANGUE]}"
 if ! { [[ -n "$CMD_LANGUE" ]] && choisir_langue "$CMD_LANGUE"; }; then
     while true; do
         clear
@@ -74,6 +99,11 @@ if ! { [[ -n "$CMD_LANGUE" ]] && choisir_langue "$CMD_LANGUE"; }; then
         esac
         break
     done
+fi
+# Clavier de Windows (installation automatique), ex. « ca » ou « ca (multix) »
+if (( AUTO )) && [[ "${A[CLAVIER]:-}" =~ ^[a-z]{2,8}(\ \([a-z0-9_-]+\))?$ ]]; then
+    sed -i '/^keyboard /d' "$KS"
+    echo "keyboard --xlayouts='${A[CLAVIER]}'" >> "$KS"
 fi
 
 # ---------- 2. Disque ----------
@@ -110,6 +140,7 @@ if [[ -n "$CLE_USB" && "${SRC_ETIQ^^}" == "GEARDATA" ]]; then
     DISQUE="$CLE_USB"
     while true; do
         LIBRE=$(espace_libre "$DISQUE")
+        (( AUTO && LIBRE >= MIN_GO * 1000000000 )) && break   # préparé depuis Windows : pas de question
         titre
         printf '  %s : %s%s%s\n' "$(t Disque Disk)" "$G" "$(info_disque "$DISQUE")" "$N"
         printf '  %s : %s %s\n\n' "$(t "Espace libre" "Free space")" "$(go "$LIBRE")" "$(t Go GB)"
@@ -153,6 +184,35 @@ if [[ -n "$CLE_USB" && "${SRC_ETIQ^^}" == "GEARDATA" ]]; then
         echo "ignoredisk --only-use=${DISQUE}"
         echo "autopart --type=btrfs --noswap"
     } >> "$KS"
+    if (( AUTO )); then
+        F="${A[FUSEAU]:-America/Toronto}"
+        [[ "$F" =~ ^[A-Za-z0-9_+/-]+$ && -f "/usr/share/zoneinfo/$F" ]] || F=America/Toronto
+        NOM="${A[NOM]:-${A[UTILISATEUR]}}"; NOM=${NOM//[\"\'\\:]/}
+        PW="${A[MOTDEPASSE]}"
+        H=$(printf '%s' "$PW" | openssl passwd -6 -stdin 2>/dev/null || true)
+        if [[ "$H" != '$6$'* ]]; then
+            H=$(GEAROS_PW="$PW" python3 -I -c 'import ctypes,os
+c=ctypes.CDLL("libcrypt.so.2"); c.crypt.restype=ctypes.c_char_p; c.crypt_gensalt.restype=ctypes.c_char_p
+print(c.crypt(os.environ["GEAROS_PW"].encode(), c.crypt_gensalt(b"$y$", 0, None, 0)).decode())' 2>/dev/null || true)
+        fi
+        if [[ "$H" == '$6$'* || "$H" == '$y$'* ]]; then OPT="--iscrypted --password='$H'"
+        else PW=${PW//\'/}; OPT="--plaintext --password='$PW'"; fi
+        {
+            echo "# Réponses de installer-gearos.ps1 (Windows)"
+            echo "timezone $F"      # horloge du PC à l'heure locale, comme Windows
+            echo "rootpw --lock"
+            echo "user --name=${A[UTILISATEUR]} --gecos=\"$NOM\" --groups=wheel $OPT"
+            echo "reboot"
+        } >> "$KS"
+        unset PW H OPT
+        titre
+        printf '  %s%s%s\n\n' "$G" "$(t "Installation automatique de GearOS : ne touche à rien." "Automatic GearOS setup: don't touch anything.")" "$N"
+        t "  GearOS s'installe dans l'espace libre de ce disque. Windows reste intact." "  GearOS installs in this disk's free space. Windows stays intact."; echo
+        t "  Le PC redémarre tout seul à la fin." "  The PC restarts by itself at the end."; echo
+        sleep 5
+        retour
+        exit 0
+    fi
     titre
     printf '  %s%s%s %s\n' "$G" "$(t "OK : GearOS s'installera dans l'espace libre de ce disque." "OK: GearOS will go in the free space of this disk.")" "$N" \
         "$(t "Ce qui est déjà sur le disque reste là." "What is already on the disk stays.")"

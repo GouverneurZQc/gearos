@@ -24,6 +24,26 @@ RES="${OUT}/resultats.txt"
 note() { echo "$*" | tee -a "$RES"; }
 
 # ---------- 1. Faux portable avec Windows ----------
+if [[ "$MODE" == "auto" ]]; then
+    # Disque préparé par installer-gearos.ps1 dans un vrai Windows (disque virtuel converti en raw) :
+    # C: réduit par le script, GEARBOOT et GEARDATA créées et remplies par lui, réponses dans gearos-auto.txt.
+    mv "$DISQUE_SOURCE" "$DISQUE"
+    LOOP=$(sudo losetup -fP --show "$DISQUE")
+    M=$(mktemp -d)
+    note "Disque préparé par le script PowerShell dans Windows :"
+    sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
+    sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LOOP" | sed 's/^/   /' >> "$RES"
+    NTFS=$(sudo blkid -o device -t LABEL=Windows "${LOOP}"p* 2>/dev/null | head -n1)
+    sudo mount -t ntfs-3g -o ro "$NTFS" "$M"
+    SOMME_AVANT=$(sudo sha256sum "$M/Users/David/Pictures/photo-vacances.jpg" | cut -d' ' -f1); sudo umount "$M"
+    GBP=$(sudo blkid -o device -t LABEL=GEARBOOT "${LOOP}"p* | head -n1)
+    sudo mount -o ro "$GBP" "$M"
+    note "GEARBOOT : $(sudo ls "$M" | tr '\n' ' ')"
+    sudo test -f "$M/gearos-auto.txt" && note "Réponses du script : $(sudo grep -v '^MOTDEPASSE=' "$M/gearos-auto.txt" | tr '\n' ' ')" || note "ÉCHEC : gearos-auto.txt absent"
+    sudo umount "$M"
+    WIN_PARTS_AVANT=$(sudo sfdisk -d "$LOOP" | grep '^/dev' | sed 's/^[^:]*://')
+    sudo losetup -d "$LOOP"
+else
 rm -f "$DISQUE"; truncate -s 128G "$DISQUE"
 if [[ "$MODE" == "portable" ]]; then
     # Comme un portable après « Réduire le volume » sur C: puis GEARBOOT et GEARDATA créées
@@ -77,6 +97,7 @@ sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
 WIN_TABLE_AVANT=$(sudo sfdisk -d "$LOOP" | grep -v '^device\|^label-id' )
 WIN_PARTS_AVANT=$(sudo sfdisk -d "$LOOP" | grep '^/dev' | sed 's/^[^:]*://')
 sudo losetup -d "$LOOP"
+fi
 
 # ---------- Sans clé USB : 2e disque « F: » avec l'installateur copié dessus ----------
 DISQUE_F="/tmp/disque-f-${MODE}.raw"
@@ -115,11 +136,13 @@ fi
 cp "$VARS" "/tmp/vars-${MODE}.fd"
 (( SB )) && note "Secure Boot : ACTIVÉ (clés Microsoft, comme un PC vendu avec Windows)" || note "Secure Boot : désactivé (micrologiciel sécurisé introuvable)"
 demarrer() { # [avec-iso | depuis-f]
-    local cd=() sec=() f=() bi=",bootindex=2"
+    local cd=() sec=() f=() bi=",bootindex=2" nr=()
     [[ "${1:-}" == "avec-iso" ]] && cd=(-drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd0" -device "ide-cd,drive=cd0,bootindex=1")
-    if [[ "$MODE" == "portable" ]]; then
+    if [[ "$MODE" == "portable" || "$MODE" == "auto" ]]; then
         bi=""; [[ "${1:-}" == "depuis-f" ]] && bi=",bootindex=1"
     fi
+    # L'installation automatique redémarre le PC à la fin : la machine s'arrête à ce moment-là
+    [[ "$MODE" == "auto" && "${1:-}" == "depuis-f" ]] && nr=(-no-reboot)
     if [[ "$MODE" == "sans-cle" ]]; then
         # Comme le menu de démarrage du PC : 1er démarrage sur F:, ensuite l'ordre gardé par le PC (NVRAM)
         bi=""; local fb=""; [[ "${1:-}" == "depuis-f" ]] && fb=",bootindex=1"
@@ -129,7 +152,7 @@ demarrer() { # [avec-iso | depuis-f]
     qemu-system-x86_64 -enable-kvm -cpu host -machine "q35,smm=$( ((SB)) && echo on || echo off)" "${sec[@]}" -smp 4 -m 8G \
         -drive "if=pflash,format=raw,unit=0,readonly=on,file=${CODE}" -drive "if=pflash,format=raw,unit=1,file=/tmp/vars-${MODE}.fd" \
         -drive "file=${DISQUE},format=raw,if=none,id=hd0" -device "virtio-blk-pci,drive=hd0${bi}" \
-        "${f[@]}" "${cd[@]}" \
+        "${f[@]}" "${cd[@]}" "${nr[@]}" \
         -device virtio-vga,xres=1920,yres=1080 -device qemu-xhci -device usb-tablet \
         -nic user,model=virtio-net-pci -display none \
         -monitor "unix:${MON},server,nowait" -serial "file:${OUT}/console-$(date +%s).log" &
@@ -188,8 +211,12 @@ attendre() { # <max secondes> <nom capture> <type>... -> écrit « type secondes
 arreter() { hmp "quit"; wait "$QEMU_PID" 2>/dev/null || true; }
 
 # ---------- 2. Installation ----------
-if [[ "$MODE" == "sans-cle" || "$MODE" == "portable" ]]; then demarrer depuis-f; else demarrer avec-iso; fi
+if [[ "$MODE" == "sans-cle" || "$MODE" == "portable" || "$MODE" == "auto" ]]; then demarrer depuis-f; else demarrer avec-iso; fi
 sleep 8; snap "01-cle-usb-menu"
+if [[ "$MODE" == "auto" ]]; then
+    note "Installation automatique : aucune touche, le menu part seul après 5 s"
+    for s2 in 30 60 90; do sleep 30; snap "02-auto-$(printf %03d $s2)s"; done
+else
 touche ret
 if r=$(attendre 900 "02-ecran-choix" choix); then
     note "Écran « Où installer GearOS ? » affiché après ${r#* } s"
@@ -211,6 +238,7 @@ else
     ecrire "1"; touche ret; sleep 3; snap "04-choix-fait"
 fi
 touche ret   # « Appuie sur Entrée pour continuer »
+fi
 if [[ "$MODE" == "apercu" ]]; then
     # Clé USB telle que donnée aux gens : on regarde seulement l'installateur, sans installer
     for i in 1 2 3 4 5 6; do sleep 30; snap "05-installateur-$(printf %02d $((i * 30)))s"; done
@@ -296,8 +324,32 @@ verifier_mises_a_jour() {
     fi
 }
 
+# Installation automatique : compte, langue, clavier et fuseau venus du script PowerShell
+verifier_auto() {
+    local loop="$1" b o d
+    b=$(sudo blkid -o device -t TYPE=btrfs "${loop}"p* 2>/dev/null | head -n1)
+    [[ -n "$b" ]] || return 0
+    if sudo mount -o ro,subvol=root "$b" "$M" 2>/dev/null || sudo mount -o ro "$b" "$M"; then
+        o=$(sudo find "$M" -maxdepth 6 -path '*ostree/deploy/*/deploy/*.origin' 2>/dev/null | head -n1); d="${o%.origin}"
+        if [[ -n "$o" ]]; then
+            sudo grep -q '^joueur:' "$d/etc/passwd" && note "OK : compte « joueur » créé tout seul ($(sudo grep '^joueur:' "$d/etc/passwd" | cut -d: -f5))" || note "ÉCHEC : compte joueur absent"
+            sudo grep -E '^wheel:' "$d/etc/group" | grep -qw joueur && note "OK : joueur est administrateur (wheel)" || note "ÉCHEC : joueur n'est pas administrateur"
+            sudo grep '^joueur:' "$d/etc/shadow" | cut -d: -f2 | grep -qE '^\$(6|y)\$' && note "OK : mot de passe enregistré chiffré (pas en clair)" || note "ATTENTION : mot de passe pas chiffré"
+            note "Langue : $(sudo cat "$d/etc/locale.conf" 2>/dev/null | tr '\n' ' ')"
+            note "Clavier : $(sudo cat "$d/etc/vconsole.conf" 2>/dev/null | tr '\n' ' ') $(sudo grep -h XkbLayout "$d/etc/X11/xorg.conf.d/"*.conf 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
+            note "Fuseau : $(sudo readlink "$d/etc/localtime")"
+        fi
+        sudo umount "$M"
+    fi
+    local g; g=$(sudo blkid -o device -t LABEL=GEARBOOT "${loop}"p* | head -n1)
+    if [[ -n "$g" ]] && sudo mount -o ro "$g" "$M"; then
+        sudo test -f "$M/gearos-auto.txt" && note "ÉCHEC : gearos-auto.txt (mot de passe) encore sur GEARBOOT" || note "OK : gearos-auto.txt effacé de GEARBOOT après lecture"
+        sudo umount "$M"
+    fi
+}
+
 # ---------- 4. Vérification du disque ----------
-if [[ "$MODE" == "portable" ]]; then
+if [[ "$MODE" == "portable" || "$MODE" == "auto" ]]; then
     LOOP=$(sudo losetup -fP --show "$DISQUE")
     note "Disque après :"
     sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
@@ -323,6 +375,7 @@ if [[ "$MODE" == "portable" ]]; then
     fi
     sudo blkid -o device -t TYPE=btrfs "${LOOP}"p* >/dev/null && note "OK : GearOS installé à côté de Windows" || note "ÉCHEC : GearOS absent"
     verifier_mises_a_jour "$LOOP"
+    [[ "$MODE" == "auto" ]] && verifier_auto "$LOOP"
     for p in "${LOOP}"p*; do
         if [[ "$(sudo blkid -o value -s TYPE "$p")" == "ext4" ]] && sudo mount -o ro "$p" "$M"; then
             if sudo test -f "$M/grub2/custom.cfg"; then note "Menu de démarrage de GearOS (custom.cfg) :"; sudo cat "$M/grub2/custom.cfg" | sed 's/^/   /' >> "$RES"

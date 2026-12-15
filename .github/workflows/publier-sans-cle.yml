@@ -8,6 +8,9 @@ on:
       run_id:
         description: "Numéro du run qui a bâti et testé gearos-sans-cle"
         required: true
+      tag:
+        description: "Version où publier (sans-cle = celle que le script utilise ; sans-cle-test pour essayer)"
+        default: sans-cle
 permissions:
   contents: write
   actions: read
@@ -17,7 +20,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: sans-cle
+      TAG: ${{ inputs.tag || 'sans-cle' }}
     steps:
       - name: Faire de la place
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
@@ -50,7 +53,12 @@ jobs:
           PARTS=$(cd out && ls squashfs.img.part* | paste -sd+)
           cat > notes.md <<NOTES
           Fichiers pour installer GearOS **sans clé USB**, à côté de Windows, sur un disque qui a de l'espace libre.
+
+          **Le plus simple :** dans PowerShell, colle \`irm https://raw.githubusercontent.com/GouverneurZQc/gearos/main/installer-gearos.ps1 | iex\` : le script fait tout (place sur C:, partitions, téléchargement, vérification, démarrage).
+
           Ces fichiers n'expirent pas. Bâtis et testés en machine virtuelle par le run ${{ inputs.run_id }}; pas encore essayés sur un vrai PC.
+
+          À la main :
 
           - \`gearos-GEARBOOT.zip\` : à extraire sur la partition **GEARBOOT** (FAT32, 1 Go).
           - \`squashfs.img.part0\` à \`part$((N-1))\` : à recoller en un seul fichier \`LiveOS\\squashfs.img\` sur la partition **GEARDATA** (exFAT, 8 Go) :
