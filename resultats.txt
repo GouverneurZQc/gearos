@@ -1,0 +1,2 @@
+Bureau de l'essai affiché après environ 70 s
+Console : 9 lignes
