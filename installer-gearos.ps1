@@ -277,7 +277,7 @@ function Install-GearOS {
         Titre 'Créer GEARBOOT et GEARDATA'
         $part = Get-Partition -DriveLetter $Lettre
         $finWindows = $part.Offset + $part.Size
-        $trou = @(EspacesLibres | Where-Object { $_.Size -ge $taillesGear } | Sort-Object @{ e = { [math]::Abs($_.Offset - $finWindows) } }, Offset)[0]
+        $trou = @(EspacesLibres | Where-Object { $_.Size -ge $taillesGear } | Sort-Object @{ Expression = { [math]::Abs($_.Offset - $finWindows) } }, Offset)[0]
         if (-not $trou) { Arret 'pas d''espace non alloué de 9 Go pour GEARBOOT et GEARDATA.' }
         $o1 = Aligner $trou.Offset
         $gb = New-Partition -DiskNumber $disque.Number -Offset $o1 -Size (1 * $GO) -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}'
