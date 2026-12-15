@@ -5,6 +5,10 @@
 #  sans-cle : pas de clé USB. L'installateur est copié sur un 2e disque (« F: ») dans deux partitions
 #  GEARBOOT (FAT32) et GEARDATA (exFAT), à côté d'une partition de fichiers. GearOS doit aller
 #  seulement dans l'espace libre de ce 2e disque ; le disque de Windows ne doit pas changer.
+#         tests/installation.sh <dossier-sans-cle> portable <dossier-résultats>
+#  portable : un seul disque (portable). C: réduit dans Windows, GEARBOOT et GEARDATA créées dans
+#  l'espace libéré, partition de récupération à la fin, partition EFI de Windows de 100 Mo.
+#  GearOS doit aller à côté de Windows sans changer aucune partition existante.
 #  1. Disque de 128 Go avec un faux Windows (partition EFI de Windows, partition NTFS avec des fichiers)
 #     et de l'espace libre, comme après « Réduire le volume » dans Windows.
 #  2. Démarre la clé USB, répond à l'écran GearOS (1 = à côté, 2 = remplacer), installe.
@@ -21,6 +25,21 @@ note() { echo "$*" | tee -a "$RES"; }
 
 # ---------- 1. Faux portable avec Windows ----------
 rm -f "$DISQUE"; truncate -s 128G "$DISQUE"
+if [[ "$MODE" == "portable" ]]; then
+    # Comme un portable après « Réduire le volume » sur C: puis GEARBOOT et GEARDATA créées
+    # dans l'espace libéré ; la récupération de Windows reste à la fin du disque.
+    sfdisk "$DISQUE" <<'P'
+label: gpt
+size=100MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI system partition"
+size=16MiB, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, name="Microsoft reserved partition"
+size=50GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+start=266999808, size=1433600, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, name="Recovery"
+P
+    sfdisk -a "$DISQUE" <<'P'
+size=1GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+size=8GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+P
+else
 sfdisk "$DISQUE" <<'P'
 label: gpt
 size=260MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI system partition"
@@ -28,10 +47,15 @@ size=16MiB, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, name="Microsoft reserved 
 size=50GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
 size=700MiB, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, name="Recovery"
 P
+fi
 LOOP=$(sudo losetup -fP --show "$DISQUE")
 sudo mkfs.vfat -F32 -n SYSTEM "${LOOP}p1" >/dev/null
 sudo mkfs.ntfs -f -L Windows "${LOOP}p3" >/dev/null
 sudo mkfs.ntfs -f -L Recovery "${LOOP}p4" >/dev/null
+if [[ "$MODE" == "portable" ]]; then
+    sudo mkfs.vfat -F32 -n GEARBOOT "${LOOP}p5" >/dev/null
+    sudo mkfs.exfat -L GEARDATA "${LOOP}p6" >/dev/null
+fi
 M=$(mktemp -d)
 sudo mount "${LOOP}p1" "$M"
 sudo mkdir -p "$M/EFI/Microsoft/Boot"; echo "faux bootmgfw" | sudo tee "$M/EFI/Microsoft/Boot/bootmgfw.efi" >/dev/null
@@ -42,9 +66,16 @@ echo "faux Windows" | sudo tee "$M/Windows/System32/ntoskrnl.exe" >/dev/null
 head -c 5000000 /dev/urandom | sudo tee "$M/Users/David/Pictures/photo-vacances.jpg" >/dev/null
 SOMME_AVANT=$(sudo sha256sum "$M/Users/David/Pictures/photo-vacances.jpg" | cut -d' ' -f1)
 sudo umount "$M"
+if [[ "$MODE" == "portable" ]]; then
+    sudo mount "${LOOP}p5" "$M"; sudo cp -r "$ISO/GEARBOOT/." "$M/"; sudo umount "$M"
+    sudo mount -t exfat "${LOOP}p6" "$M"; sudo cp -r "$ISO/GEARDATA/." "$M/"; sudo umount "$M"
+    note "Disque avant (portable) : EFI 100 Mo, réservée, Windows NTFS 50 Go, GEARBOOT 1 Go, GEARDATA 8 Go, espace libre ~68 Go, récupération à la fin"
+    sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LOOP" | sed 's/^/   /' >> "$RES"
+fi
 note "Disque avant : $(sudo sfdisk -l "$LOOP" | grep -E '^/dev' | wc -l) partitions (EFI, réservée, Windows NTFS 50 Go, récupération), espace libre ~77 Go"
 sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
 WIN_TABLE_AVANT=$(sudo sfdisk -d "$LOOP" | grep -v '^device\|^label-id' )
+WIN_PARTS_AVANT=$(sudo sfdisk -d "$LOOP" | grep '^/dev' | sed 's/^[^:]*://')
 sudo losetup -d "$LOOP"
 
 # ---------- Sans clé USB : 2e disque « F: » avec l'installateur copié dessus ----------
@@ -86,6 +117,9 @@ cp "$VARS" "/tmp/vars-${MODE}.fd"
 demarrer() { # [avec-iso | depuis-f]
     local cd=() sec=() f=() bi=",bootindex=2"
     [[ "${1:-}" == "avec-iso" ]] && cd=(-drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd0" -device "ide-cd,drive=cd0,bootindex=1")
+    if [[ "$MODE" == "portable" ]]; then
+        bi=""; [[ "${1:-}" == "depuis-f" ]] && bi=",bootindex=1"
+    fi
     if [[ "$MODE" == "sans-cle" ]]; then
         # Comme le menu de démarrage du PC : 1er démarrage sur F:, ensuite l'ordre gardé par le PC (NVRAM)
         bi=""; local fb=""; [[ "${1:-}" == "depuis-f" ]] && fb=",bootindex=1"
@@ -154,7 +188,7 @@ attendre() { # <max secondes> <nom capture> <type>... -> écrit « type secondes
 arreter() { hmp "quit"; wait "$QEMU_PID" 2>/dev/null || true; }
 
 # ---------- 2. Installation ----------
-if [[ "$MODE" == "sans-cle" ]]; then demarrer depuis-f; else demarrer avec-iso; fi
+if [[ "$MODE" == "sans-cle" || "$MODE" == "portable" ]]; then demarrer depuis-f; else demarrer avec-iso; fi
 sleep 8; snap "01-cle-usb-menu"
 touche ret
 if r=$(attendre 900 "02-ecran-choix" choix); then
@@ -167,7 +201,7 @@ if [[ "$MODE" == "apercu" ]]; then
     note "1er écran : choix de la langue"
     ecrire "1"; touche ret; sleep 3; snap "03-langue-choisie"
 fi
-if [[ "$MODE" == "sans-cle" ]]; then
+if [[ "$MODE" == "sans-cle" || "$MODE" == "portable" ]]; then
     snap "03-ecran-sans-cle"
     ecrire "1"; touche ret; sleep 3; snap "04-choix-fait"
 elif [[ "$MODE" == "remplacer" ]]; then
@@ -245,7 +279,36 @@ touche ctrl-alt-f9; sleep 4; snap "16-mot-de-passe-oublie"
 arreter
 
 # ---------- 4. Vérification du disque ----------
-if [[ "$MODE" == "sans-cle" ]]; then
+if [[ "$MODE" == "portable" ]]; then
+    LOOP=$(sudo losetup -fP --show "$DISQUE")
+    note "Disque après :"
+    sudo sfdisk -l "$LOOP" | sed 's/^/   /' >> "$RES"
+    sudo lsblk -o NAME,SIZE,FSTYPE,LABEL "$LOOP" | sed 's/^/   /' >> "$RES"
+    APRES=$(sudo sfdisk -d "$LOOP" | grep '^/dev' | sed 's/^[^:]*://')
+    MANQUE=0
+    while IFS= read -r l; do grep -qxF "$l" <<<"$APRES" || { MANQUE=1; note "   changée ou disparue : $l"; }; done <<<"$WIN_PARTS_AVANT"
+    (( MANQUE == 0 )) && note "OK : les 6 partitions d'avant (Windows, EFI, récupération, GEARBOOT, GEARDATA) sont identiques" \
+        || note "ÉCHEC : une partition d'avant a changé"
+    NTFS=$(sudo blkid -o device -t LABEL=Windows "${LOOP}"p* 2>/dev/null | head -n1)
+    if [[ -n "$NTFS" ]] && sudo mount -t ntfs-3g -o ro "$NTFS" "$M"; then
+        [[ "$(sudo sha256sum "$M/Users/David/Pictures/photo-vacances.jpg" 2>/dev/null | cut -d' ' -f1)" == "$SOMME_AVANT" ]] \
+            && note "OK : Windows et la photo de test sont intacts" || note "ÉCHEC : la photo de test a changé"
+        sudo umount "$M"
+    else note "ÉCHEC : partition Windows introuvable"; fi
+    if sudo mount -o ro "${LOOP}p1" "$M"; then
+        note "Partition EFI de Windows (100 Mo) : $(sudo ls "$M/EFI" | tr '\n' ' '); bootmgfw.efi : $(sudo test -f "$M/EFI/Microsoft/Boot/bootmgfw.efi" && echo présent || echo ABSENT); libre : $(sudo df -h --output=avail "$M" | tail -n1 | tr -d ' ')"
+        sudo umount "$M"
+    fi
+    sudo blkid -o device -t TYPE=btrfs "${LOOP}"p* >/dev/null && note "OK : GearOS installé à côté de Windows" || note "ÉCHEC : GearOS absent"
+    for p in "${LOOP}"p*; do
+        if [[ "$(sudo blkid -o value -s TYPE "$p")" == "ext4" ]] && sudo mount -o ro "$p" "$M"; then
+            if sudo test -f "$M/grub2/custom.cfg"; then note "Menu de démarrage de GearOS (custom.cfg) :"; sudo cat "$M/grub2/custom.cfg" | sed 's/^/   /' >> "$RES"
+                sudo grep -q 'menuentry "Windows"' "$M/grub2/custom.cfg" && note "OK : « Windows » est dans le menu de démarrage de GearOS" || note "ATTENTION : pas d'entrée Windows dans le menu"
+            fi
+            sudo umount "$M"
+        fi
+    done
+elif [[ "$MODE" == "sans-cle" ]]; then
     LOOP=$(sudo losetup -fP --show "$DISQUE")
     WIN_TABLE_APRES=$(sudo sfdisk -d "$LOOP" | grep -v '^device\|^label-id')
     [[ "$WIN_TABLE_APRES" == "$WIN_TABLE_AVANT" ]] && note "OK : disque de Windows : partitions identiques (rien ajouté, rien effacé)" \

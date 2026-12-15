@@ -115,7 +115,14 @@ if [[ -n "$CLE_USB" && "${SRC_ETIQ^^}" == "GEARDATA" ]]; then
         printf '  %s : %s %s\n\n' "$(t "Espace libre" "Free space")" "$(go "$LIBRE")" "$(t Go GB)"
         t "  GearOS a démarré depuis ce disque, sans clé USB." "  GearOS started from this disk, without a USB stick."; echo
         printf '  %s%s%s\n' "$G" "$(t "Il s'installe SEULEMENT dans l'espace libre de ce disque." "It installs ONLY in the free space of this disk.")" "$N"
-        t "  Tes autres disques (Windows, tes fichiers) ne sont ni proposés ni touchés." "  Your other disks (Windows, your files) are neither offered nor touched."; echo; echo
+        if a_windows "$DISQUE"; then
+            printf '  %s\n' "$WINTXT"
+            t "  Windows est sur ce disque : il reste intact, avec tes fichiers." "  Windows is on this disk: it stays intact, with your files."; echo
+            t "  Au démarrage du PC, un menu te laissera choisir GearOS ou Windows." "  When the PC starts, a menu will let you pick GearOS or Windows."; echo
+            t "  Tes autres disques ne sont ni proposés ni touchés." "  Your other disks are neither offered nor touched."; echo; echo
+        else
+            t "  Tes autres disques (Windows, tes fichiers) ne sont ni proposés ni touchés." "  Your other disks (Windows, your files) are neither offered nor touched."; echo; echo
+        fi
         if (( LIBRE < MIN_GO * 1000000000 )); then
             printf '  %s%s%s : %s %s, %s %d.\n\n' "$R" "$(t "Pas assez d'espace libre" "Not enough free space")" "$N" "$(go "$LIBRE")" \
                 "$(t "Go libres" "GB free")" "$(t "il en faut au moins" "at least needed:")" "$MIN_GO"

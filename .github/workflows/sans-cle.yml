@@ -7,6 +7,10 @@ name: Installer sans clé USB (préparer et tester)
 # Fichiers à copier : artefact « gearos-sans-cle ». Résultats : branche « tests-sans-cle ».
 on:
   workflow_dispatch:
+    inputs:
+      tests:
+        description: "Tests à faire (sans-cle = 2e disque F:, portable = un seul disque avec Windows)"
+        default: "sans-cle portable"
 
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
@@ -162,9 +166,16 @@ jobs:
           compression-level: 0
 
       - name: Installer sans clé USB (disque F:, machine virtuelle)
+        if: contains(inputs.tests || 'sans-cle portable', 'sans-cle')
         run: |
           rm -f "$ISO"
           bash tests/installation.sh /tmp/sans-cle-test sans-cle resultats/sans-cle || true
+
+      - name: Installer sans clé USB sur un portable (un seul disque, à côté de Windows)
+        if: contains(inputs.tests || 'sans-cle portable', 'portable')
+        run: |
+          rm -f "$ISO"
+          bash tests/installation.sh /tmp/sans-cle-test portable resultats/portable || true
 
       - name: Résumé
         if: always()
