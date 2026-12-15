@@ -30,6 +30,35 @@ cat "$kg"
 for prof in /usr/share/kde-settings/kde-profile/default/xdg/kdeglobals; do
     [[ -f "$prof" ]] && sed -i -E 's/^ColorScheme=.*/ColorScheme=GearOSNeon/; s/^AccentColor=.*/AccentColor=139,61,255/' "$prof"
 done
+# Le nom seul ne suffit pas : les applis lisent les couleurs dans les sections [Colors:*] de kdeglobals.
+# On y copie donc tout le schéma GearOS Néon (sinon elles restent gris « Breeze sombre »).
+SCHEMA=/usr/share/color-schemes/GearOSNeon.colors
+test -f "$SCHEMA"
+for cible in /etc/xdg/kdeglobals /usr/share/kde-settings/kde-profile/default/xdg/kdeglobals /etc/skel/.config/kdeglobals; do
+    [[ -f "$cible" ]] || continue
+    python3 - "$SCHEMA" "$cible" <<'PY'
+import sys, configparser
+def lire(f):
+    c = configparser.RawConfigParser(strict=False, interpolation=None)
+    c.optionxform = str
+    c.read(f, encoding="utf-8")
+    return c
+schema, cible = sys.argv[1], sys.argv[2]
+s, c = lire(schema), lire(cible)
+for sec in s.sections():
+    if sec.startswith(("Colors:", "ColorEffects:")) or sec == "WM":
+        if c.has_section(sec): c.remove_section(sec)
+        c.add_section(sec)
+        for k, v in s.items(sec): c.set(sec, k, v)
+if not c.has_section("General"): c.add_section("General")
+c.set("General", "ColorScheme", "GearOSNeon")
+c.set("General", "AccentColor", "139,61,255")
+with open(cible, "w", encoding="utf-8") as f:
+    c.write(f, space_around_delimiters=False)
+PY
+    echo "== $cible : $(grep -c '^\[Colors:' "$cible") sections de couleurs"
+    grep -A2 '^\[Colors:Window\]' "$cible"
+done
 
 # ---------- 2. Verre : flou fort derrière les panneaux, menus et fenêtres translucides ----------
 kr=/etc/xdg/kwinrc
