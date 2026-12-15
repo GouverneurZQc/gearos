@@ -77,7 +77,11 @@ Avant : fais une copie de tes fichiers importants. Si Windows utilise BitLocker,
 1. Branche la clé, redémarre, choisis la clé dans le menu de démarrage (souvent F12, F11, F8 ou Échap).
 2. Choisis ta langue, puis **1) À côté de Windows** ou **2) Remplacer Windows**.
    « Remplacer » efface **tout le disque** (Windows et tous les fichiers) : il faut taper EFFACER pour confirmer.
-3. L'installation se fait toute seule (environ 10 à 20 minutes), puis le PC redémarre. Retire la clé.
+3. L'écran « Résumé de l'installation » s'ouvre. Rien n'est écrit sur le disque avant le bouton **Commencer l'installation**.
+   - **Heure et date** : choisis ta ville, puis **Terminé**.
+   - **Création de l'utilisateur** : ton nom et ton mot de passe. Coche « privilèges d'administration » si ce n'est pas déjà fait. **Terminé**.
+   - « Compte root » peut rester désactivé.
+   - **Commencer l'installation** (environ 10 à 20 minutes), puis **Redémarrer**. Retire la clé.
 4. **Écran bleu « Perform MOK management »** (seulement si Secure Boot est activé, au premier redémarrage) :
    c'est le PC qui demande d'accepter la clé de GearOS. Il est en anglais et il faut le faire dans les 5 minutes :
    - flèche du bas sur **Enroll MOK**, Entrée
@@ -85,10 +89,12 @@ Avant : fais une copie de tes fichiers importants. Si Windows utilise BitLocker,
    - **Yes**, Entrée
    - mot de passe : `gearos` (rien ne s'affiche quand tu tapes), Entrée
    - **Reboot**, Entrée
-   Si l'écran disparaît avant la fin, redémarre le PC : il revient.
+   Si l'écran disparaît avant la fin, redémarre le PC : il revient, avec un compte à rebours de 10 secondes.
+   Appuie sur une touche avant la fin du compte à rebours pour ouvrir le menu.
    Si tu choisis **Continue boot** par erreur, GearOS ne démarre pas : redémarre et recommence.
-5. Au premier démarrage, crée ton compte. Les applis s'installent toutes seules (il faut Internet).
+5. Au premier démarrage, connecte-toi avec ton compte. Les applis s'installent toutes seules (il faut Internet).
 6. Avec « À côté de Windows », le menu au démarrage permet de choisir GearOS ou Windows.
+   Si Windows n'y est pas, le menu de démarrage du PC (F12, F11, F8 ou Échap) a toujours « Windows Boot Manager ».
 
 ## Mises à jour
 
