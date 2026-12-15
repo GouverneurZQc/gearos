@@ -1,0 +1,13 @@
+[Unit]
+Description=GearOS Essai : langue et clavier choisis au démarrage de la clé
+DefaultDependencies=no
+After=local-fs.target
+Before=livesys.service livesys-late.service display-manager.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/gearos-essai-langue
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

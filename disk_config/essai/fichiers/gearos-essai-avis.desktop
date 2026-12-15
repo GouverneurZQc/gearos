@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Avis essai GearOS
+Exec=/usr/libexec/gearos-essai-avis
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

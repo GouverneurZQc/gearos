@@ -1,0 +1,14 @@
+label: "GearOS-Essai"
+grub2:
+  default: 0
+  timeout: 10
+  entries:
+    - name: "Essayer GearOS (français)"
+      linux: "${kernelpath} ${root} rd.live.image enforcing=0 gearos.langue=fr_CA quiet rhgb"
+      initrd: "${initrdpath}"
+    - name: "Try GearOS (English)"
+      linux: "${kernelpath} ${root} rd.live.image enforcing=0 gearos.langue=en_US quiet rhgb"
+      initrd: "${initrdpath}"
+    - name: "Essayer GearOS (mode graphique simple, si l'écran reste noir)"
+      linux: "${kernelpath} ${root} rd.live.image enforcing=0 gearos.langue=fr_CA nomodeset"
+      initrd: "${initrdpath}"

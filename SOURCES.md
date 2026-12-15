@@ -10,6 +10,7 @@ Cet OS est fait de logiciels libres. Tout le code source est disponible publique
 | Paquets Fedora (noyau Linux, KDE, etc.) | https://src.fedoraproject.org |
 | Paquets RPM Fusion | https://pkgs.rpmfusion.org |
 | Pilote NVIDIA (propriétaire, pas de code source) | https://www.nvidia.com |
+| Clé d'essai (live) : méthode reprise de l'installateur live de Bazzite (Apache-2.0) | https://github.com/ublue-os/bazzite/tree/main/installer |
 
 Pour obtenir la source exacte d'un paquet installé, sur l'OS :
 

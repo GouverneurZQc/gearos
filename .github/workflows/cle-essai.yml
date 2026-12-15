@@ -1,0 +1,137 @@
+---
+name: Bâtir la clé d'essai (GearOS sans installer)
+
+# Clé USB « GearOS Essai » : GearOS roule directement depuis la clé, le disque du PC n'est pas touché.
+# Une clé par type de carte graphique (comme les éditions de GearOS) :
+#   GearOS-Essai.iso               AMD / Intel
+#   GearOS-Essai-NVIDIA-RTX.iso    NVIDIA GTX 16xx, RTX 20xx et plus récent (RTX 5060)
+#   GearOS-Essai-NVIDIA-GTX.iso    NVIDIA GTX 900 / GTX 10xx (GTX 1080 Ti)
+# Chaque clé est démarrée dans une machine virtuelle; les captures vont dans les branches « tests-essai* ».
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'disk_config/essai/**'
+      - 'tests/essai.sh'
+      - '.github/workflows/cle-essai.yml'
+
+env:
+  IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
+
+concurrency:
+  group: cle-essai
+  cancel-in-progress: true
+
+jobs:
+  essai:
+    name: Clé d'essai ${{ matrix.nom }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: write   # captures dans les branches « tests-essai* »
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suffix: "-nvidia"
+            nom: "NVIDIA-GTX"
+          - suffix: "-nvidia-open"
+            nom: "NVIDIA-RTX"
+          - suffix: ""
+            nom: "AMD-Intel"
+
+    steps:
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+        with:
+          remove-codeql: true
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Outils (QEMU)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf socat python3-pil
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Bâtir la clé d'essai
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUFFIX: ${{ matrix.suffix }}
+          NOM: ${{ matrix.nom }}
+        run: |
+          set -euo pipefail
+          BASE_NAME=$(grep -E '^IMAGE_NAME=' image-template.env | cut -d= -f2 | tr -d '"')
+          IMAGE="${IMAGE_REGISTRY,,}/${BASE_NAME,,}${SUFFIX}:latest"
+          echo "${TOKEN}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo podman pull "${IMAGE}"
+          # 1) GearOS + démarrage depuis la clé + applis déjà installées
+          sudo podman build --cap-add sys_admin --security-opt label=disable \
+            --build-arg IMAGE="${IMAGE}" \
+            -t localhost/gearos-essai:latest disk_config/essai
+          sudo podman rmi "${IMAGE}" || true
+          df -h /
+          # 2) image-builder en fait une ISO (même méthode que la clé d'installation, sans copie à installer)
+          IB=ghcr.io/osbuild/image-builder-cli:latest
+          sudo podman pull "$IB"
+          mkdir -p output
+          for essai in generic-iso bootc-generic-iso; do
+            if sudo podman run --rm --privileged \
+              --security-opt label=type:unconfined_t \
+              -v ./output:/output \
+              -v /var/lib/containers/storage:/var/lib/containers/storage \
+              "$IB" build --bootc-ref localhost/gearos-essai:latest \
+              --output-dir /output "$essai" 2>&1 | tee /tmp/ib.log; then
+              break
+            fi
+            grep -qiE 'unknown|not supported|no such' /tmp/ib.log || exit 1
+          done
+          ISO_SRC=$(find output -name '*.iso' | head -n1)
+          [[ -n "$ISO_SRC" ]] || exit 1
+          NOM_ISO="GearOS-Essai.iso"
+          [[ -n "$SUFFIX" ]] && NOM_ISO="GearOS-Essai-${NOM}.iso"
+          mkdir -p cle
+          sudo mv "$ISO_SRC" "cle/${NOM_ISO}"
+          sudo chown "$(id -u):$(id -g)" "cle/${NOM_ISO}"
+          (cd cle && sha256sum "${NOM_ISO}" | tee "${NOM_ISO}.sha256")
+          ls -l cle
+          echo "ISO=$PWD/cle/${NOM_ISO}" >> "$GITHUB_ENV"
+          echo "### Clé d'essai ${NOM} : $(du -h "cle/${NOM_ISO}" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Démarrer la clé dans une machine virtuelle
+        run: |
+          bash tests/essai.sh "${ISO}" resultats
+          cat resultats/resultats.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier les captures dans la branche « tests-essai »
+        if: always()
+        env:
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          set -euo pipefail
+          [[ -d resultats ]] || exit 0
+          [[ -n "${ISO:-}" ]] && du -b "$ISO" | cut -f1 > resultats/taille-octets.txt
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub
+          git init -q -b "tests-essai${SUFFIX}"
+          cp -r "${GITHUB_WORKSPACE}"/resultats/* .
+          find . -name 'console*.log' -size +5M -delete
+          git add -A
+          git commit -q -m "Clé d'essai GearOS${SUFFIX} (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "tests-essai${SUFFIX}"
+
+      - name: Téléverser la clé d'essai (ISO)
+        if: always() && env.ISO != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gearos-essai-${{ matrix.nom }}
+          path: cle/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 0

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Installer GearOS
+Name[en]=Install GearOS
+Comment=Comment installer GearOS sur ce PC
+Comment[en]=How to install GearOS on this PC
+Exec=/usr/libexec/gearos-essai-installer
+Icon=gearos-logo
+Terminal=false
+Categories=System;

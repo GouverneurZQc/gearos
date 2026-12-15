@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# Avis à l'ouverture du bureau de la clé d'essai.
+sleep 8
+if [[ "${LANG:-}" == en* ]]; then
+    notify-send -a GearOS -i gearos-logo "GearOS trial" "Running from the USB: your PC's disks are not touched. Everything goes away when you shut down."
+else
+    notify-send -a GearOS -i gearos-logo "Essai de GearOS" "GearOS roule depuis la clé : tes disques sont pas touchés. Tout s'efface quand tu éteins."
+fi

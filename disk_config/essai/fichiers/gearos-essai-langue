@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+# Clé « GearOS Essai » : met la langue et le clavier choisis dans le menu de la clé
+# (option de démarrage gearos.langue=fr_CA ou en_US), avant l'ouverture du bureau.
+set -u
+L=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^gearos\.langue=//p' | tail -n1)
+case "${L:-fr_CA}" in
+    en_US) LOC=en_US.UTF-8; LANGS="en_US:en"; KM=us; XL=us ;;
+    en_CA) LOC=en_CA.UTF-8; LANGS="en_CA:en"; KM=us; XL=us ;;
+    fr_FR) LOC=fr_FR.UTF-8; LANGS="fr_FR:fr"; KM=fr; XL=fr ;;
+    *)     LOC=fr_CA.UTF-8; LANGS="fr_CA:fr"; KM=us; XL="us,ca" ;;
+esac
+printf 'LANG=%s\n' "$LOC" > /etc/locale.conf
+printf 'KEYMAP=%s\n' "$KM" > /etc/vconsole.conf
+mkdir -p /etc/X11/xorg.conf.d /etc/xdg
+printf 'Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n    Option "XkbLayout" "%s"\nEndSection\n' "$XL" \
+    > /etc/X11/xorg.conf.d/00-keyboard.conf
+printf '[Layout]\nLayoutList=%s\nUse=true\n' "$XL" > /etc/xdg/kxkbrc
+printf '[Formats]\nLANG=%s\n\n[Translations]\nLANGUAGE=%s\n' "$LOC" "$LANGS" > /etc/xdg/plasma-localerc
+loadkeys "$KM" 2>/dev/null || true
+exit 0

@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# Bouton « Installer GearOS » de la clé d'essai : explique comment installer pour vrai.
+# L'installation se fait avec la clé d'installation GearOS (elle demande la langue, puis
+# « à côté de Windows » ou « remplacer Windows »). Cette clé-ci ne touche jamais au disque.
+if [[ "${LANG:-}" == en* ]]; then
+    T="Install GearOS"
+    M="You like it? To install GearOS on this PC:
+
+1. Shut down and remove this trial USB.
+2. Plug in the GearOS installation USB.
+3. Start the PC from it (boot menu key: often F12, F11, F8 or Esc).
+4. Pick your language, then « Next to Windows » or « Replace Windows ».
+
+Back up your files before installing.
+Nothing from this trial is kept: it all goes away when you shut down."
+else
+    T="Installer GearOS"
+    M="Ça te plaît? Pour installer GearOS sur ce PC :
+
+1. Éteins et enlève cette clé d'essai.
+2. Branche la clé d'installation GearOS.
+3. Démarre le PC dessus (touche du menu de démarrage : souvent F12, F11, F8 ou Échap).
+4. Choisis ta langue, puis « à côté de Windows » ou « remplacer Windows ».
+
+Fais une copie de tes fichiers avant d'installer.
+Rien de l'essai n'est gardé : tout s'efface quand tu éteins."
+fi
+if command -v kdialog >/dev/null; then
+    kdialog --title "$T" --icon gearos-logo --msgbox "$M"
+else
+    notify-send -a GearOS "$T" "$M"
+fi
