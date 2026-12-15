@@ -93,7 +93,7 @@ tests = {
     # écran texte GearOS : fond noir, titre violet
     "choix": lambda: part(lambda p: sum(p) < 60) > 0.85 and violet_plein() >= 40,
     # écran bleu de gestion des clés Secure Boot (MokManager)
-    "bleu": lambda: part(lambda p: p[2] > 120 and p[0] < 70 and p[1] < 70) > 0.5,
+    "bleu": lambda: part(lambda p: p[2] > 120 and p[0] < 70 and p[1] < 70) > 0.3,
     # fond GearOS bleu nuit (écran de connexion ou bureau)
     "connexion": lambda: part(lambda p: 25 <= p[2] < 110 and p[2] > p[0] + 10 and p[2] > p[1] + 10) > 0.5,
 }
@@ -162,8 +162,17 @@ else
 fi
 if [[ "${r%% *}" == "bleu" ]]; then
     note "Écran bleu « clé Secure Boot » affiché au premier redémarrage"
-    # Une touche -> Enroll MOK -> Continue -> Yes -> mot de passe gearos -> Reboot
-    touche ret; sleep 3; snap "06-cle-menu"
+    # Si le compte à rebours « Press any key » est affiché, une touche ouvre le menu.
+    # Avec le délai infini (mokutil --timeout -1), le menu s'affiche directement.
+    # Menu : Continue boot / Enroll MOK -> Enroll MOK -> Continue -> Yes -> mot de passe gearos -> Reboot
+    CONSOLE=$(ls -t "${OUT}"/console-*.log | head -n1)
+    if tail -c 4000 "$CONSOLE" | grep -aq "Press any key"; then
+        note "Compte à rebours de l'écran bleu affiché : une touche pour ouvrir le menu"
+        touche ret; sleep 3
+    else
+        note "Menu de l'écran bleu affiché directement (attend la personne, sans délai)"
+    fi
+    snap "06-cle-menu"
     touche down; touche ret; sleep 3; snap "07-cle-enroll"
     touche down; touche ret; sleep 3; snap "08-cle-confirmer"
     touche down; touche ret; sleep 3; snap "09-cle-mot-de-passe"
