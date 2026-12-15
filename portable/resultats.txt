@@ -1,0 +1,85 @@
+Disque avant (portable) : EFI 100 Mo, réservée, Windows NTFS 50 Go, GEARBOOT 1 Go, GEARDATA 8 Go, espace libre ~68 Go, récupération à la fin
+   NAME       SIZE FSTYPE LABEL
+   loop0      128G        
+   ├─loop0p1  100M vfat   SYSTEM
+   ├─loop0p2   16M        
+   ├─loop0p3   50G ntfs   Windows
+   ├─loop0p4  700M ntfs   Recovery
+   ├─loop0p5    1G vfat   GEARBOOT
+   └─loop0p6    8G exfat  GEARDATA
+Disque avant : 6 partitions (EFI, réservée, Windows NTFS 50 Go, récupération), espace libre ~77 Go
+   Disk /dev/loop0: 128 GiB, 137438953472 bytes, 268435456 sectors
+   Units: sectors of 1 * 512 = 512 bytes
+   Sector size (logical/physical): 512 bytes / 512 bytes
+   I/O size (minimum/optimal): 512 bytes / 512 bytes
+   Disklabel type: gpt
+   Disk identifier: DBD2BF02-4493-4C8D-BC0B-656667751CD7
+   
+   Device           Start       End   Sectors  Size Type
+   /dev/loop0p1      2048    206847    204800  100M EFI System
+   /dev/loop0p2    206848    239615     32768   16M Microsoft reserved
+   /dev/loop0p3    239616 105097215 104857600   50G Microsoft basic data
+   /dev/loop0p4 266999808 268433407   1433600  700M Windows recovery environment
+   /dev/loop0p5 105097216 107194367   2097152    1G Microsoft basic data
+   /dev/loop0p6 107194368 123971583  16777216    8G Microsoft basic data
+   
+   Partition table entries are not in disk order.
+Secure Boot : ACTIVÉ (clés Microsoft, comme un PC vendu avec Windows)
+Écran « Où installer GearOS ? » affiché après 25 s
+Installation terminée en 916 s (machine virtuelle)
+Premier démarrage du disque : écran affiché après 0 s
+Écran bleu « clé Secure Boot » affiché au premier redémarrage
+Menu de l'écran bleu affiché directement (attend la personne, sans délai)
+Premier démarrage : GearOS affiché 105 s après l'écran bleu
+Deuxième démarrage : GearOS affiché 38 s après Ctrl+Alt+Suppr (machine virtuelle, extinction comprise)
+Disque après :
+   Disk /dev/loop0: 128 GiB, 137438953472 bytes, 268435456 sectors
+   Units: sectors of 1 * 512 = 512 bytes
+   Sector size (logical/physical): 512 bytes / 512 bytes
+   I/O size (minimum/optimal): 512 bytes / 512 bytes
+   Disklabel type: gpt
+   Disk identifier: DBD2BF02-4493-4C8D-BC0B-656667751CD7
+   
+   Device           Start       End   Sectors  Size Type
+   /dev/loop0p1      2048    206847    204800  100M EFI System
+   /dev/loop0p2    206848    239615     32768   16M Microsoft reserved
+   /dev/loop0p3    239616 105097215 104857600   50G Microsoft basic data
+   /dev/loop0p4 266999808 268433407   1433600  700M Windows recovery environment
+   /dev/loop0p5 105097216 107194367   2097152    1G Microsoft basic data
+   /dev/loop0p6 107194368 123971583  16777216    8G Microsoft basic data
+   /dev/loop0p7 123971584 128165887   4194304    2G Linux filesystem
+   /dev/loop0p8 128165888 266999807 138833920 66.2G Linux filesystem
+   
+   Partition table entries are not in disk order.
+   NAME       SIZE FSTYPE LABEL
+   loop0      128G        
+   ├─loop0p1  100M        
+   ├─loop0p2   16M        
+   ├─loop0p3   50G        
+   ├─loop0p4  700M        
+   ├─loop0p5    1G        
+   ├─loop0p6    8G        
+   ├─loop0p7    2G        
+   └─loop0p8 66.2G        
+OK : les 6 partitions d'avant (Windows, EFI, récupération, GEARBOOT, GEARDATA) sont identiques
+OK : Windows et la photo de test sont intacts
+Partition EFI de Windows (100 Mo) : BOOT Microsoft fedora ; bootmgfw.efi : présent; libre : 86M
+OK : GearOS installé à côté de Windows
+Image suivie pour les mises à jour : ostree-unverified-registry:ghcr.io/gouverneurzqc/gearos:latest
+OK : le PC suit l'image GearOS (ghcr.io/gouverneurzqc)
+OK : minuterie des mises à jour automatiques présente (OnCalendar=*-*-* 04:00:00)
+Menu de démarrage de GearOS (custom.cfg) :
+   # GearOS : écrit par os-jeu-menu-demarrage
+   set timeout_style=menu
+   set timeout=5
+   menuentry "Windows" --class windows --class os {
+       insmod part_gpt
+       insmod fat
+       insmod chain
+       search --no-floppy --file --set=root /EFI/Microsoft/Boot/bootmgfw.efi
+       chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+   }
+OK : « Windows » est dans le menu de démarrage de GearOS
+Espace utilisé par GearOS installé (avec toutes les applis) : 22G
+Mesures dans GearOS : fichier introuvable
+Fin du test portable
