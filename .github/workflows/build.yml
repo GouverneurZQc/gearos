@@ -16,6 +16,7 @@ on:
       - '.github/workflows/build-disk.yml'
       - '.github/workflows/test-installation.yml'
       - '.github/workflows/cle-essai.yml'
+      - '.github/workflows/inspecter-iso.yml'
       - 'disk_config/**'
       - '.gitignore'
   workflow_dispatch:

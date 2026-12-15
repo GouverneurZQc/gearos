@@ -1,0 +1,52 @@
+---
+name: Inspecter la clé d'installation (contenu de l'ISO)
+
+# Liste ce qu'il y a dans l'ISO d'installation (fichiers, tailles, menu GRUB,
+# pilotes de disques dans l'initramfs). Sert à préparer l'installation sans clé USB.
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: "Numéro de la bâtisse qui contient l'ISO"
+        required: true
+      artefact:
+        description: "Nom de l'artefact"
+        required: true
+        default: gearos-installation-iso
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  inspecter:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Place
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artefact }}
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+          path: iso
+      - name: Contenu
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso >/dev/null
+          ISO=$(find iso -name '*.iso' | head -n1); ls -la "$ISO"
+          xorriso -indev "$ISO" -pvd_info 2>/dev/null | grep -iE 'volume id|volume set'
+          echo "===== fichiers (plus de 1 Mo, et tout ce qui est sous EFI/boot)"
+          xorriso -indev "$ISO" -find / -type f -exec lsdl 2>/dev/null | awk '$5 > 1000000 || /EFI|boot|BOOT|grub/' | head -200
+          echo "===== nombre de fichiers"; xorriso -indev "$ISO" -find / -type f 2>/dev/null | wc -l
+          mkdir -p x
+          for f in /EFI/BOOT/grub.cfg /boot/grub2/grub.cfg /EFI/fedora/grub.cfg; do
+            xorriso -osirrox on -indev "$ISO" -extract "$f" "x$(echo $f | tr / _)" 2>/dev/null && { echo "===== $f"; cat "x$(echo $f | tr / _)"; } || true
+          done
+          INITRD=$(xorriso -indev "$ISO" -find / -type f -name 'initrd*' 2>/dev/null | head -n1 | tr -d "'")
+          echo "initrd: $INITRD"
+          xorriso -osirrox on -indev "$ISO" -extract "$INITRD" x/initrd.img 2>/dev/null
+          sudo podman run --rm -v "$PWD/x:/x:Z" registry.fedoraproject.org/fedora:43 bash -c \
+            'dnf -q -y install dracut >/dev/null 2>&1; lsinitrd /x/initrd.img > /x/liste.txt; grep -E "exfat|ntfs|vfat|fat\.ko|/ext4|xfs\.ko|btrfs\.ko" /x/liste.txt; echo; grep -c "" /x/liste.txt; grep -E "dmsquash|gearos.ks" /x/liste.txt | head'
