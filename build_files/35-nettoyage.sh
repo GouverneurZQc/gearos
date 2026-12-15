@@ -214,10 +214,10 @@ for kg in /etc/xdg/kdeglobals /usr/share/kde-settings/kde-profile/default/xdg/kd
     [[ -f "$kg" ]] || [[ "$kg" == /etc/xdg/kdeglobals ]] || continue
     touch "$kg"
     awk '
-        /^\[/ { if (section == "[General]" && !fait) { print "AccentColor=123,44,255"; fait = 1 } section = $0 }
+        /^\[/ { if (section == "[General]" && !fait) { print "AccentColor=139,61,255"; fait = 1 } section = $0 }
         section == "[General]" && /^(AccentColor|accentColorFromWallpaper)=/ { next }
         { print }
-        END { if (!fait) { if (section != "[General]") print "[General]"; print "AccentColor=123,44,255" } }' \
+        END { if (!fait) { if (section != "[General]") print "[General]"; print "AccentColor=139,61,255" } }' \
         "$kg" > "$kg.tmp" && cat "$kg.tmp" > "$kg" && rm -f "$kg.tmp"
     echo "== $kg"; grep -n -A3 '^\[General\]' "$kg" || true
 done

@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [ { "Name": "GearOS" } ],
+        "Description": "Fond d'écran GearOS avec des lueurs néon violettes et cyan qui bougent doucement",
+        "Id": "org.gearos.neon",
+        "License": "GPL-2.0-or-later",
+        "Name": "GearOS Néon (animé)"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

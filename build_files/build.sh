@@ -12,6 +12,7 @@ cp -avf /ctx/system_files/. /
 
 bash /ctx/10-apps.sh
 bash /ctx/20-branding.sh
+bash /ctx/25-look.sh
 bash /ctx/35-nettoyage.sh
 bash /ctx/30-services.sh
 bash /ctx/90-initramfs.sh

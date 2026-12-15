@@ -9,6 +9,10 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Étiquette de l'image (latest, ou essai-<branche> pour un essai pas encore publié)"
+        default: latest
 
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
@@ -53,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE_NAME=$(grep -E '^IMAGE_NAME=' image-template.env | cut -d= -f2 | tr -d '"')
-          IMAGE="${IMAGE_REGISTRY,,}/${BASE_NAME,,}:latest"
+          IMAGE="${IMAGE_REGISTRY,,}/${BASE_NAME,,}:${{ inputs.tag || 'latest' }}"
           echo "IMAGE=${IMAGE}" >> "${GITHUB_ENV}"
           echo "${TOKEN}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           sudo podman pull "${IMAGE}"
@@ -127,8 +131,9 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub
-          git init -q -b captures
+          B=captures; [[ "${{ inputs.tag || 'latest' }}" == latest ]] || B="captures-${{ inputs.tag }}"
+          git init -q -b "$B"
           cp "${GITHUB_WORKSPACE}"/captures/* .
           git add -A
           git commit -q -m "Captures d'écran de GearOS (${GITHUB_SHA::7})"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" captures
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$B"

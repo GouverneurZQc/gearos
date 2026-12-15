@@ -19,6 +19,23 @@ recharger() {
         || dbus-send --session --dest=org.kde.KWin --type=method_call /KWin org.kde.KWin.reconfigure 2>/dev/null
 }
 
+# Fond d'écran : fixe en mode vieux PC, animé (lueurs néon) sinon
+fond() {
+    local js
+    if [[ "$1" == fixe ]]; then
+        js='desktops().forEach(function (d) { d.wallpaperPlugin = "org.kde.image"; d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"]; d.writeConfig("Image", "file:///usr/share/wallpapers/gearos-neon.png"); });'
+    else
+        js='desktops().forEach(function (d) { d.wallpaperPlugin = "org.gearos.neon"; });'
+    fi
+    local i  # au 1er démarrage, le bureau n'est peut-être pas encore prêt : on réessaie un peu
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" >/dev/null 2>&1 && return 0
+        qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" >/dev/null 2>&1 && return 0
+        sleep 3
+    done
+    return 0
+}
+
 activer() {
     kw --file kdeglobals --group KDE --key AnimationDurationFactor 0
     for e in blur contrast slidingpopups wobblywindows magiclamp overview kwin4_effect_translucency translucency; do
@@ -27,6 +44,7 @@ activer() {
     kw --file kwinrc --group Compositing --key LatencyPolicy ExtremelyLow
     kw --file plasmarc --group PlasmaToolTips --key Delay -1
     balooctl6 suspend >/dev/null 2>&1; balooctl6 disable >/dev/null 2>&1
+    fond fixe
     touch "$ETAT/vieux-pc"
     recharger
 }
@@ -38,6 +56,7 @@ desactiver() {
     kw --file kwinrc --group Compositing --key LatencyPolicy --delete
     kw --file plasmarc --group PlasmaToolTips --key Delay --delete
     balooctl6 enable >/dev/null 2>&1
+    fond anime
     rm -f "$ETAT/vieux-pc"
     recharger
 }

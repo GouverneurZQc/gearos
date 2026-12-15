@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+# HDR tout seul : à l'ouverture de session, chaque écran qui sait faire du HDR est mis en HDR
+# (couleurs plus vives et plus lumineuses dans les jeux qui le gèrent). Une seule fois par écran :
+# si tu l'enlèves dans Configuration > Affichage, GearOS ne le remet pas.
+set -u
+ID="@OS_ID@"
+NOM="@OS_NAME@"
+ETAT="${HOME}/.local/state/${ID}/hdr"
+mkdir -p "$ETAT"
+command -v kscreen-doctor >/dev/null || exit 0
+[[ "${XDG_SESSION_TYPE:-}" == wayland ]] || exit 0
+sleep 8
+J=$(kscreen-doctor -j 2>/dev/null) || exit 0
+# Capacités KScreen : HighDynamicRange = 8, WideColorGamut = 16
+mapfile -t ECRANS < <(python3 -I -c '
+import json, sys
+d = json.loads(sys.stdin.read())
+for o in d.get("outputs", []):
+    if not o.get("connected") or not o.get("enabled"):
+        continue
+    cap = int(o.get("capabilities", 0) or 0)
+    if cap & 8:
+        print("%s\t%d\t%d" % (o.get("name", ""), 1 if o.get("hdr") else 0, 1 if (cap & 16) else 0))
+' <<<"$J")
+for ligne in "${ECRANS[@]}"; do
+    IFS=$'\t' read -r nom deja wcg <<<"$ligne"
+    [[ -n "$nom" ]] || continue
+    marque="$ETAT/${nom//[^A-Za-z0-9._-]/_}"
+    [[ -e "$marque" ]] && continue
+    touch "$marque"
+    (( deja )) && continue
+    args=("output.${nom}.hdr.enable")
+    (( wcg )) && args+=("output.${nom}.wcg.enable")
+    if kscreen-doctor "${args[@]}" >/dev/null 2>&1; then
+        notify-send -a "$NOM" -i video-display "HDR activé sur ton écran ${nom}" \
+            "Couleurs plus vives dans les jeux et les vidéos HDR. Pour l'enlever : Configuration > Affichage et écran > HDR."
+    fi
+done
