@@ -156,7 +156,7 @@ jobs:
           bash tests/installation.sh /tmp/sans-cle-test portable resultats/portable
           report=resultats/portable/resultats.txt
           test -s "$report"
-          ! grep -q 'ÉCHEC' "$report"
+          if grep -q 'ÉCHEC' "$report"; then exit 1; fi
           grep -q 'Premier démarrage : GearOS affiché' "$report"
           grep -q 'Deuxième démarrage : GearOS affiché' "$report"
           grep -q 'les 6 partitions d.avant.*sont identiques' "$report"
