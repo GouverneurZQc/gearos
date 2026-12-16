@@ -17,8 +17,9 @@ fi
 chmod 0755 /usr/libexec/os-jeu-*
 # Clé de récupération, écran « mot de passe oublié » (Ctrl+Alt+F9), menu de démarrage (Windows),
 # bonne édition pour la carte graphique
-systemctl enable os-jeu-cle.service os-jeu-recuperation.service os-jeu-menu-demarrage.service os-jeu-edition.service os-jeu-materiel.service
-systemctl enable os-jeu-flatpaks.service
+systemctl enable os-jeu-cle.service os-jeu-recuperation.service os-jeu-menu-demarrage.service
+systemctl disable os-jeu-edition.service os-jeu-materiel.service os-jeu-flatpaks.service
+systemctl enable os-jeu-edition.timer os-jeu-materiel.timer os-jeu-flatpaks.timer
 
 # Mises à jour de GearOS : Bazzite refuse par défaut toute image qui n'est pas la sienne
 # (policy.json « reject »). On autorise nos 3 éditions (ghcr.io/<compte>/...).

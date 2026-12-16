@@ -1,12 +1,9 @@
 [Unit]
 Description=@OS_NAME@ : relevé du matériel (changement de pièces)
-After=local-fs.target systemd-udev-settle.service
-Wants=systemd-udev-settle.service
+After=graphical.target
 
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/os-jeu-materiel releve
 Nice=10
-
-[Install]
-WantedBy=multi-user.target
+TimeoutStartSec=90s

@@ -1,0 +1,10 @@
+[Unit]
+Description=GearOS : flatpaks en arrière-plan
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=30min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

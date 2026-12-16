@@ -1,13 +1,10 @@
 [Unit]
 Description=Installe les applis de base au premier démarrage
-Wants=network-online.target
-After=network-online.target
+After=graphical.target
 
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/os-jeu-flatpaks
-Restart=on-failure
-RestartSec=120
-
-[Install]
-WantedBy=multi-user.target
+TimeoutStartSec=45min
+Nice=10
+IOSchedulingClass=idle

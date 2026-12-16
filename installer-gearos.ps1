@@ -12,7 +12,7 @@
 #   6. Laisse les réponses de l'installation (langue, clavier, fuseau, compte) sur GEARBOOT
 #   7. Ajoute une entrée de démarrage unique « GearOS installation » (bcdedit) et redémarre
 # Ensuite GearOS s'installe tout seul dans l'espace libre, Windows reste intact.
-# Relancer le script est sans danger : il reprend là où il était rendu.
+# Les téléchargements vérifiés sont réutilisés. Ne pas relancer pour réparer un GearOS déjà installé.
 
 function Install-GearOS {
     [CmdletBinding()]
@@ -106,30 +106,13 @@ function Install-GearOS {
     if (($gb -and -not $gd) -or ($gd -and -not $gb)) {
         Arret 'une seule des deux partitions GEARBOOT / GEARDATA existe. Efface-la dans Gestion des disques, puis relance.'
     }
-    # Reprise après une installation arrêtée en cours de route : l'installateur avait déjà créé les
-    # partitions de GearOS (Linux) dans l'espace libre. Sans les effacer, le script croirait qu'il
-    # manque de place et réduirait Windows encore une fois.
-    if ($gb) {
-        $typesLinux = @('{0fc63daf-8483-4772-8e79-3d69d8477de4}', '{4f68bce3-e8cd-4db1-96e7-fbcaf984b709}',
-            '{bc13c2ff-59e6-4262-a352-b275fd6f7172}', '{0657fd6d-a4ab-43c4-84e5-0933c84b4f4f}')
-        $restes = @(Get-Partition -DiskNumber $disque.Number | Where-Object { $typesLinux -contains ([string]$_.GptType).ToLower() } | Sort-Object Offset)
-        if ($restes.Count -gt 0) {
-            Titre 'Reste d''une installation arrêtée'
-            Info 'Partitions Linux trouvées sur ce disque, à côté de GEARBOOT et GEARDATA :'
-            foreach ($x in $restes) { Info ("   partition {0} : {1} Go" -f $x.PartitionNumber, [math]::Round($x.Size / 1e9, 1)) }
-            Info 'Elles viennent sûrement de l''installation de GearOS qui a été arrêtée. Je les efface pour reprendre :'
-            Info 'leur place redevient libre pour GearOS. Windows, GEARBOOT et GEARDATA ne sont pas touchés.'
-            Write-Host '   Si GearOS est déjà installé et marche, ou si tu as un autre Linux à garder sur ce disque, réponds NON.' -ForegroundColor Yellow
-            if (-not $Oui) {
-                $rep = Read-Host '   Tape OUI pour les effacer'
-                if ($rep.Trim().ToUpper() -ne 'OUI') { Info 'Rien n''a été changé.'; return }
-            }
-            foreach ($x in @($restes | Sort-Object PartitionNumber -Descending)) {
-                try { Remove-Partition -DiskNumber $disque.Number -PartitionNumber $x.PartitionNumber -Confirm:$false -ErrorAction Stop }
-                catch { Arret "Windows n'a pas pu effacer la partition $($x.PartitionNumber) ($($_.Exception.Message))." }
-            }
-            Ok ('{0} partition(s) effacée(s) : leur place est libre' -f $restes.Count)
-        }
+    # Un type GPT Linux ne prouve ni la propriété ni l'état de l'installation.
+    # Refuser avant toute modification, même en mode non interactif.
+    $typesLinux = @('{0fc63daf-8483-4772-8e79-3d69d8477de4}', '{4f68bce3-e8cd-4db1-96e7-fbcaf984b709}',
+        '{bc13c2ff-59e6-4262-a352-b275fd6f7172}', '{0657fd6d-a4ab-43c4-84e5-0933c84b4f4f}')
+    $linux = @(Get-Partition -DiskNumber $disque.Number | Where-Object { $typesLinux -contains ([string]$_.GptType).ToLower() })
+    if ($linux.Count -gt 0) {
+        Arret 'Partitions Linux détectées sur ce disque. Aucune partition modifiée. Ce script ne répare pas une installation Linux existante.'
     }
     $taillesGear = 9 * $GO + 2 * $MIO
     $besoinGearOS = [int64]$EspaceGearOSGo * 1000000000

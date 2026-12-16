@@ -1,0 +1,9 @@
+[Unit]
+Description=GearOS : materiel en arrière-plan
+
+[Timer]
+OnBootSec=45s
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
