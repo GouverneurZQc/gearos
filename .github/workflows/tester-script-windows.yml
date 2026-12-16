@@ -72,7 +72,7 @@ jobs:
               Source = 'https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}' }
           irm 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/installer-gearos.ps1' | iex
 
-      - name: Simuler une installation arrêtée (partitions Linux laissées dans l'espace libre)
+      - name: Créer des partitions Linux témoins
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -87,12 +87,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "diskpart $LASTEXITCODE" }
           Get-Partition -DiskNumber $w.DiskNumber | Format-Table PartitionNumber, DriveLetter, Offset, Size, GptType -AutoSize
 
-      - name: Lancer le script (2e fois, doit effacer les restes et reprendre sans rien refaire)
+      - name: Refuser la reprise sans effacer les partitions Linux
         shell: powershell
         run: |
+          $ErrorActionPreference = 'Stop'
           $GearOSParams = @{ Lettre = 'W'; EspaceGearOSGo = 60; Utilisateur = 'joueur'; MotDePasse = 'gearos'; Oui = $true; Test = $true
               Source = 'https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}' }
-          irm 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/installer-gearos.ps1' | iex
+          $bloque = $false
+          try {
+            irm 'https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/installer-gearos.ps1' | iex
+          } catch {
+            if ($_.Exception.Message -notmatch 'Partitions Linux détectées') { throw }
+            $bloque = $true
+          }
+          if (-not $bloque) { throw 'Le script aurait dû refuser le disque' }
+          $w = Get-Partition -DriveLetter W
+          $linux = @(Get-Partition -DiskNumber $w.DiskNumber | Where-Object { ([string]$_.GptType).ToLower() -eq '{0fc63daf-8483-4772-8e79-3d69d8477de4}' })
+          if ($linux.Count -ne 2 -or [string]$w.Size -ne $env:WTAILLE) { throw 'Le disque a été modifié malgré le refus' }
+          # Nettoyer uniquement les deux partitions temporaires créées sur le VHD de test.
+          $linux | Remove-Partition -Confirm:$false
 
       - name: État du disque et détacher
         if: always()
@@ -107,7 +120,7 @@ jobs:
           $w = Get-Partition -DriveLetter W
           if ([string]$w.Size -eq $env:WTAILLE) { 'OK : W: pas réduite une 2e fois après l''installation arrêtée' } else { throw "ÉCHEC : W: a changé de taille ($env:WTAILLE -> $($w.Size))" }
           $linux = @(Get-Partition -DiskNumber $w.DiskNumber | Where-Object { ([string]$_.GptType).ToLower() -eq '{0fc63daf-8483-4772-8e79-3d69d8477de4}' })
-          if ($linux.Count -eq 0) { 'OK : partitions laissées par l''installation arrêtée effacées' } else { throw "ÉCHEC : $($linux.Count) partition(s) Linux encore là" }
+          if ($linux.Count -eq 0) { 'OK : partitions témoins retirées du VHD de test' } else { throw "ÉCHEC : $($linux.Count) partition(s) Linux encore là" }
           "select vdisk file=`"$env:VHD`"`ndetach vdisk" | Out-File -Encoding ascii dp2.txt
           diskpart /s dp2.txt
           (Get-Item $env:VHD).Length
