@@ -1,0 +1,49 @@
+Disque avant : 4 partitions (EFI, réservée, Windows NTFS 50 Go, récupération), espace libre ~77 Go
+   Disk /dev/loop0: 128 GiB, 137438953472 bytes, 268435456 sectors
+   Units: sectors of 1 * 512 = 512 bytes
+   Sector size (logical/physical): 512 bytes / 512 bytes
+   I/O size (minimum/optimal): 512 bytes / 512 bytes
+   Disklabel type: gpt
+   Disk identifier: 8262EB66-F4E4-4FA4-9867-4054F6EB6C3F
+   
+   Device           Start       End   Sectors  Size Type
+   /dev/loop0p1      2048    534527    532480  260M EFI System
+   /dev/loop0p2    534528    567295     32768   16M Microsoft reserved
+   /dev/loop0p3    567296 105424895 104857600   50G Microsoft basic data
+   /dev/loop0p4 105424896 106858495   1433600  700M Windows recovery environment
+Secure Boot : ACTIVÉ (clés Microsoft, comme un PC vendu avec Windows)
+Écran « Où installer GearOS ? » affiché après 20 s
+Installation terminée en 671 s (machine virtuelle)
+Premier démarrage du disque : écran affiché après 0 s
+Écran bleu « clé Secure Boot » affiché au premier redémarrage
+Menu de l'écran bleu affiché directement (attend la personne, sans délai)
+Premier démarrage : GearOS affiché 90 s après l'écran bleu
+Deuxième démarrage : GearOS affiché 35 s après Ctrl+Alt+Suppr (machine virtuelle, extinction comprise)
+Disque après :
+   Disk /dev/loop0: 128 GiB, 137438953472 bytes, 268435456 sectors
+   Units: sectors of 1 * 512 = 512 bytes
+   Sector size (logical/physical): 512 bytes / 512 bytes
+   I/O size (minimum/optimal): 512 bytes / 512 bytes
+   Disklabel type: gpt
+   Disk identifier: 8262EB66-F4E4-4FA4-9867-4054F6EB6C3F
+   
+   Device           Start       End   Sectors  Size Type
+   /dev/loop0p1      2048    534527    532480  260M EFI System
+   /dev/loop0p2    534528    567295     32768   16M Microsoft reserved
+   /dev/loop0p3    567296 105424895 104857600   50G Microsoft basic data
+   /dev/loop0p4 105424896 106858495   1433600  700M Windows recovery environment
+   /dev/loop0p5 106858496 111052799   4194304    2G Linux filesystem
+   /dev/loop0p6 111052800 268433407 157380608   75G Linux filesystem
+   NAME       SIZE FSTYPE LABEL
+   loop0      128G        
+   ├─loop0p1  260M        
+   ├─loop0p2   16M        
+   ├─loop0p3   50G        
+   ├─loop0p4  700M        
+   ├─loop0p5    2G        
+   └─loop0p6   75G        
+OK : Windows et la photo de test sont intacts
+Partition EFI /dev/loop0p1 : BOOT Microsoft fedora 
+Espace utilisé par GearOS installé (avec toutes les applis) : 21G
+Mesures dans GearOS : fichier introuvable
+Fin du test cote
