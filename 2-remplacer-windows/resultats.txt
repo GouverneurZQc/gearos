@@ -1,0 +1,76 @@
+Disque avant : 4 partitions (EFI, réservée, Windows NTFS 50 Go, récupération), espace libre ~77 Go
+   Disk /dev/loop2: 128 GiB, 137438953472 bytes, 268435456 sectors
+   Units: sectors of 1 * 512 = 512 bytes
+   Sector size (logical/physical): 512 bytes / 512 bytes
+   I/O size (minimum/optimal): 512 bytes / 512 bytes
+   Disklabel type: gpt
+   Disk identifier: BD5DA244-95F0-47FC-B96C-61FDC559374E
+   
+   Device           Start       End   Sectors  Size Type
+   /dev/loop2p1      2048    534527    532480  260M EFI System
+   /dev/loop2p2    534528    567295     32768   16M Microsoft reserved
+   /dev/loop2p3    567296 105424895 104857600   50G Microsoft basic data
+   /dev/loop2p4 105424896 106858495   1433600  700M Windows recovery environment
+Secure Boot : ACTIVÉ (clés Microsoft, comme un PC vendu avec Windows)
+Écran « Où installer GearOS ? » affiché après 20 s
+Installation terminée en 489 s (machine virtuelle)
+Premier démarrage du disque : écran affiché après 0 s
+Écran bleu « clé Secure Boot » affiché au premier redémarrage
+Menu de l'écran bleu affiché directement (attend la personne, sans délai)
+Premier démarrage : GearOS affiché 75 s après l'écran bleu
+Deuxième démarrage : GearOS affiché 36 s après Ctrl+Alt+Suppr (machine virtuelle, extinction comprise)
+Disque après :
+   Disk /dev/loop2: 128 GiB, 137438953472 bytes, 268435456 sectors
+   Units: sectors of 1 * 512 = 512 bytes
+   Sector size (logical/physical): 512 bytes / 512 bytes
+   I/O size (minimum/optimal): 512 bytes / 512 bytes
+   Disklabel type: gpt
+   Disk identifier: 768913C9-30F7-4F23-8842-CD2B9CC9E4B2
+   
+   Device         Start       End   Sectors   Size Type
+   /dev/loop2p1    2048   1230847   1228800   600M EFI System
+   /dev/loop2p2 1230848   5425151   4194304     2G Linux filesystem
+   /dev/loop2p3 5425152 268433407 263008256 125.4G Linux filesystem
+   NAME        SIZE FSTYPE LABEL
+   loop2       128G        
+   ├─loop2p1   600M        
+   ├─loop2p2     2G        
+   └─loop2p3 125.4G        
+OK : Windows effacé, tout le disque est à GearOS
+Espace utilisé par GearOS installé (avec toutes les applis) : 22G
+Mesures prises dans GearOS :
+   --- sam 26 déc 2026 12:13:10 EST
+    12:13:10 up 4 min,  0 users,  load average: 0,19, 0,46, 0,24
+                  total        used        free      shared  buff/cache   available
+   Mem:            7885        1677         164         100        6490        6208
+   Swap:           3942           0        3942
+   Startup finished in 1.026s (kernel) + 1.371s (initrd) + 2min 10.992s (userspace) = 2min 13.389s 
+   graphical.target reached after 2min 10.990s in userspace.
+   2min 6.446s os-jeu-flatpaks.service
+        9.055s fedora-atomic-desktop-mandb-update.service
+        3.230s bazzite-flatpak-manager.service
+        2.518s systemd-oomd.service
+        2.511s systemd-udev-settle.service
+        2.438s systemd-nsresourced.service
+        1.886s dev-disk-by\x2dpath-pci\x2d0000:00:1f.2\x2data\x2d3.device
+        1.886s dev-disk-by\x2did-ata\x2dQEMU_DVD\x2dROM_QM00005.device
+        1.886s dev-sr0.device
+        1.886s dev-disk-by\x2ddiskseq-3.device
+        1.886s dev-cdrom.device
+        1.886s dev-disk-by\x2dpath-pci\x2d0000:00:1f.2\x2data\x2d3.0.device
+   Sys. de fichiers Taille Utilisé Dispo Uti% Monté sur
+   composefs           44M     44M     0 100% /
+   /dev/vda3          126G     22G  102G  18% /var
+     RSS COMMAND
+   462312 plasma-login-wa
+   386492 plasma-login-gr
+   362760 kwin_wayland
+   300812 plasma-keyboard
+   74480 cardwired
+   58284 kactivitymanage
+   55888 input-remapper-
+   55188 firewalld
+   44632 tuned
+   41008 tuned-ppd
+   36456 input-remapper-
+Fin du test remplacer

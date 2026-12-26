@@ -1,0 +1,17 @@
+Disque avant : 4 partitions (EFI, réservée, Windows NTFS 50 Go, récupération), espace libre ~77 Go
+   Disk /dev/loop2: 128 GiB, 137438953472 bytes, 268435456 sectors
+   Units: sectors of 1 * 512 = 512 bytes
+   Sector size (logical/physical): 512 bytes / 512 bytes
+   I/O size (minimum/optimal): 512 bytes / 512 bytes
+   Disklabel type: gpt
+   Disk identifier: F1EEA733-591C-41C1-8C06-EA74E5A235BB
+   
+   Device           Start       End   Sectors  Size Type
+   /dev/loop2p1      2048    534527    532480  260M EFI System
+   /dev/loop2p2    534528    567295     32768   16M Microsoft reserved
+   /dev/loop2p3    567296 105424895 104857600   50G Microsoft basic data
+   /dev/loop2p4 105424896 106858495   1433600  700M Windows recovery environment
+Secure Boot : ACTIVÉ (clés Microsoft, comme un PC vendu avec Windows)
+Écran « Où installer GearOS ? » affiché après 25 s
+1er écran : choix de la langue
+Fin de l'aperçu
